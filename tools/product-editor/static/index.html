@@ -9,50 +9,75 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-left">
-      <div class="brand">Odella<span>Sheet</span></div>
-      <select id="fileSelect" class="select" title="Open workbook from Odella-excel"></select>
-      <button id="btnImport" class="btn btn-ghost" data-i18n="import" title="Import .xlsx or .csv from anywhere">Import</button>
-      <select id="langSelect" class="select" title="Language columns view">
-        <option value="all">Lang: All (Geo + Eng)</option>
-        <option value="ka">Lang: Geo only</option>
-        <option value="en">Lang: Eng only</option>
-      </select>
-      <div class="col-vis-group">
-        <button id="btnEditCols" class="btn btn-ghost" title="Show or hide columns (cosmetic view only)">Columns</button>
-        <button id="btnResetCols" class="btn btn-ghost btn-icon-only hidden" title="Show all columns (restore hidden columns)">↺</button>
+    <!-- Row 1: Essential File, Live Sync & Save Controls -->
+    <div class="topbar-row topbar-row-1">
+      <div class="bar-cluster">
+        <div class="brand">Odella<span>Sheet</span></div>
+        <select id="fileSelect" class="select select-sm" title="Open workbook from Odella-excel"></select>
+        <button id="btnImport" class="btn btn-sm btn-ghost" data-i18n="import" title="Import .xlsx or .csv from anywhere">Import</button>
+        <button id="btnReload" class="btn btn-sm btn-ghost" data-i18n="reload" title="Reload current file">Reload</button>
+        <span class="bar-sep"></span>
+        <button id="btnUndo" class="btn btn-sm btn-ghost btn-icon-only" title="Undo (Ctrl+Z)" disabled>↶</button>
+        <button id="btnRedo" class="btn btn-sm btn-ghost btn-icon-only" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷</button>
       </div>
-      <button id="btnReload" class="btn btn-ghost" data-i18n="reload" title="Reload current file">Reload</button>
-      <button id="btnAddRow" class="btn btn-ghost" data-i18n="add_product">+ Add</button>
-      <button id="btnNewCategory" class="btn btn-ghost" title="Create a new category (Georgian + English) on odella.ge">+ Category</button>
-      <button id="btnUndo" class="btn btn-ghost" title="Undo (Ctrl+Z)" disabled>↶</button>
-      <button id="btnRedo" class="btn btn-ghost" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷</button>
+
+      <div class="bar-cluster sync-cluster" title="Live WordPress Sync (odella.ge)">
+        <span id="wpConnDot" class="conn-dot" title="odella.ge connection status (configure in Settings)"></span>
+        <button id="btnWpPull" class="btn btn-sm btn-secondary" title="Pull fresh products .xlsx from odella.ge">⬇ Pull</button>
+        <button id="btnWpPush" class="btn btn-sm btn-accent" title="Push changes directly to odella.ge in batches">⬆ Push</button>
+        <button id="btnWpPurge" class="btn btn-sm btn-secondary" title="Purge caches (incl. Hostinger CDN), Reindex, Warm Cache &amp; Check Speed">⚡ Purge &amp; Speed</button>
+      </div>
+
+      <div class="bar-cluster">
+        <button id="btnSaveAs" class="btn btn-sm btn-secondary" data-i18n="save_as">Save As</button>
+        <button id="btnSave" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
+        <span class="bar-sep"></span>
+        <button id="btnAppUpdate" class="btn btn-sm btn-ghost" title="Check for app updates on GitHub">⬇ v1.2.2</button>
+        <button id="btnTheme" class="btn btn-sm btn-ghost btn-icon-only" title="Toggle Dark / Light theme">☀</button>
+        <button id="btnSettings" class="btn btn-sm btn-ghost btn-icon-only" title="Settings">⚙</button>
+        <div class="zoom-controls" title="Zoom In / Out">
+          <button id="btnZoomOut" class="btn btn-sm btn-ghost btn-zoom" title="Zoom Out (−5%)">−</button>
+          <button id="btnZoomReset" class="btn btn-sm btn-ghost btn-zoom-pct" title="Reset Zoom to 100%">100%</button>
+          <button id="btnZoomIn" class="btn btn-sm btn-ghost btn-zoom" title="Zoom In (+5%)">+</button>
+        </div>
+      </div>
     </div>
-    <div class="topbar-right">
-      <span id="wpConnDot" class="conn-dot" title="odella.ge connection status (configure in Settings)"></span>
-      <button id="btnWpPull" class="btn btn-secondary" title="Pull fresh products .xlsx from odella.ge">⬇ Pull</button>
-      <button id="btnWpPush" class="btn btn-accent" title="Push changes directly to odella.ge in batches">⬆ Push</button>
-      <button id="btnWpPurge" class="btn btn-secondary" title="Purge caches (incl. Hostinger CDN), Reindex, Warm Cache &amp; Check Speed">⚡ Purge &amp; Speed</button>
-      <button id="btnAutoFix" class="btn btn-warn hidden" title="Normalize legacy separators (, / |) to ; and fix known client typos">Auto-Fix (<span id="autoFixCount">0</span>)</button>
-      <button id="btnWarnings" class="btn btn-warn" title="Open Warnings Summary (missing prices, images, drafts, variations, etc.)">⚠ <span data-i18n="warnings">Warnings Summary</span>: <span id="warnCount">0</span></button>
-      <button id="btnErrors" class="btn btn-danger-soft" title="Filter to rows with errors"><span data-i18n="errors">Errors</span>: <span id="errorCount">0</span></button>
-      <button id="btnTranslate" class="btn btn-secondary" data-i18n="translate" title="Auto-translate Georgian to English with Gemini">✨ Translate</button>
-      <button id="btnAutoMatch" class="btn btn-secondary" data-i18n="auto_match" title="Match local images by SKU">Match Images</button>
-      <button id="btnCleanVars" class="btn btn-secondary" title="Remove duplicate or empty variations (keeps the row with valid attribute and price)">Clean Variations</button>
-      <button id="btnInspector" class="btn btn-secondary" title="Toggle vertical Row Inspector panel (edit selected product without horizontal scrolling)">Row Inspector</button>
-      <button id="btnDrawer" class="btn btn-secondary" data-i18n="local_images">Local Images</button>
-      <button id="btnWebDrawer" class="btn btn-secondary" title="Browse all web images currently in the sheet">Web Images</button>
-      <button id="btnFixZip" class="btn btn-accent" data-i18n="fix_zip">Fix Naming &amp; Zip</button>
-      <button id="btnRenameWeb" class="btn btn-secondary" title="Rename already-uploaded web images on odella.ge to match SKU &amp; Name">🌐 Rename Web Imgs</button>
-      <button id="btnSaveAs" class="btn btn-secondary" data-i18n="save_as">Save As</button>
-      <button id="btnSave" class="btn btn-primary" data-i18n="save">Save</button>
-      <button id="btnAppUpdate" class="btn btn-ghost" title="Check for app updates on GitHub">⬇ v1.1.0</button>
-      <button id="btnTheme" class="btn btn-ghost" title="Toggle Dark / Light theme">☀</button>
-      <button id="btnSettings" class="btn btn-ghost" title="Settings">⚙</button>
-      <div class="zoom-controls" title="Zoom In / Out">
-        <button id="btnZoomOut" class="btn btn-ghost btn-zoom" title="Zoom Out (−5%)">−</button>
-        <button id="btnZoomReset" class="btn btn-ghost btn-zoom-pct" title="Reset Zoom to 100%">100%</button>
-        <button id="btnZoomIn" class="btn btn-ghost btn-zoom" title="Zoom In (+5%)">+</button>
+
+    <!-- Row 2: Create, View, Health & Catalog Tools (auto-overflows into Tools ▾ only on narrow screens) -->
+    <div class="topbar-row topbar-row-2" id="topbarRow2">
+      <div class="bar-cluster">
+        <button id="btnAddRow" class="btn btn-sm btn-primary-soft" data-i18n="add_product">+ Add</button>
+        <button id="btnNewCategory" class="btn btn-sm btn-ghost" title="Create a new category (Georgian + English) on odella.ge">+ Category</button>
+      </div>
+      <span class="bar-sep"></span>
+      <div class="bar-cluster">
+        <select id="langSelect" class="select select-sm" title="Language columns view">
+          <option value="all">Lang: All (Geo + Eng)</option>
+          <option value="ka">Lang: Geo only</option>
+          <option value="en">Lang: Eng only</option>
+        </select>
+        <div class="col-vis-group">
+          <button id="btnEditCols" class="btn btn-sm btn-ghost" title="Show or hide columns (cosmetic view only)">Columns</button>
+          <button id="btnResetCols" class="btn btn-sm btn-ghost btn-icon-only hidden" title="Show all columns (restore hidden columns)">↺</button>
+        </div>
+      </div>
+      <span class="bar-sep"></span>
+      <div class="bar-cluster">
+        <button id="btnAutoFix" class="btn btn-sm btn-warn hidden" title="Normalize legacy separators (, / |) to ; and fix known client typos">Auto-Fix (<span id="autoFixCount">0</span>)</button>
+        <button id="btnWarnings" class="btn btn-sm btn-warn" title="Open Warnings Summary (missing prices, images, drafts, variations, etc.)">⚠ <span data-i18n="warnings">Warnings</span>: <span id="warnCount">0</span></button>
+        <button id="btnErrors" class="btn btn-sm btn-danger-soft" title="Filter to rows with errors"><span data-i18n="errors">Errors</span>: <span id="errorCount">0</span></button>
+      </div>
+      <span class="bar-sep"></span>
+      <div class="bar-cluster topbar-tools-cluster" id="topbarToolsGroup">
+        <button id="btnTranslate" class="btn btn-sm btn-secondary tool-overflow-item" data-i18n="translate" title="Auto-translate Georgian to English with Gemini">✨ Translate</button>
+        <button id="btnAutoMatch" class="btn btn-sm btn-secondary tool-overflow-item" data-i18n="auto_match" title="Match local images by SKU">Match Images</button>
+        <button id="btnCleanVars" class="btn btn-sm btn-secondary tool-overflow-item" title="Remove duplicate or empty variations (keeps the row with valid attribute and price)">Clean Variations</button>
+        <button id="btnFixZip" class="btn btn-sm btn-accent tool-overflow-item" data-i18n="fix_zip">Fix Naming &amp; Zip</button>
+        <button id="btnRenameWeb" class="btn btn-sm btn-secondary tool-overflow-item" title="Rename already-uploaded web images on odella.ge to match SKU &amp; Name">🌐 Rename Web Imgs</button>
+      </div>
+      <div class="tools-overflow-wrap hidden" id="toolsOverflowWrap">
+        <button type="button" id="btnToolsOverflow" class="btn btn-sm btn-secondary" title="More tools">Tools ▾</button>
+        <div id="toolsOverflowMenu" class="tools-overflow-menu hidden"></div>
       </div>
     </div>
   </header>
@@ -140,6 +165,7 @@
             <button type="button" class="btn btn-sm btn-ghost drawer-preset-btn" data-width="420" title="Medium">M</button>
             <button type="button" class="btn btn-sm btn-ghost drawer-preset-btn" data-width="640" title="Wide">L</button>
           </div>
+          <button type="button" id="btnDrawerOverlayToggle" class="btn btn-sm btn-ghost btn-icon-only" title="Toggle Floating Overlay vs Side-by-Side Dock (great for 13-inch screens)">⧉</button>
           <button id="btnCloseDrawer" class="icon-btn" title="Close">&times;</button>
         </div>
       </div>
@@ -177,6 +203,7 @@
         <div class="row-gap">
           <button id="btnInspPrev" class="btn btn-sm btn-ghost" title="Previous row">◀</button>
           <button id="btnInspNext" class="btn btn-sm btn-ghost" title="Next row">▶</button>
+          <button type="button" id="btnInspOverlayToggle" class="btn btn-sm btn-ghost btn-icon-only" title="Toggle Floating Overlay vs Side-by-Side Dock">⧉</button>
           <button id="btnCloseInspector" class="icon-btn" title="Close">&times;</button>
         </div>
       </div>
@@ -184,6 +211,22 @@
         <div class="muted-sm" style="padding:16px;">Click any product row in the sheet to inspect and edit all its fields vertically here.</div>
       </div>
     </aside>
+
+    <!-- Slim Right-Edge Dock Rail (1-click access to Local Images, Web Images & Row Inspector) -->
+    <nav class="right-dock-rail" id="rightDockRail" aria-label="Workspace Panels">
+      <button type="button" id="btnDrawer" class="dock-rail-btn" title="Local Images">
+        <span class="dock-rail-ico">🖼</span>
+        <span class="dock-rail-lbl">Local</span>
+      </button>
+      <button type="button" id="btnWebDrawer" class="dock-rail-btn" title="Web Images currently in sheet">
+        <span class="dock-rail-ico">🌐</span>
+        <span class="dock-rail-lbl">Web</span>
+      </button>
+      <button type="button" id="btnInspector" class="dock-rail-btn" title="Vertical Row Inspector">
+        <span class="dock-rail-ico">📋</span>
+        <span class="dock-rail-lbl">Inspect</span>
+      </button>
+    </nav>
   </main>
 
   <!-- Multi-select popover (double-click Categories / Tags / Attributes) -->

@@ -8642,6 +8642,72 @@
     $("btnColsShowAll").addEventListener("click", resetHiddenCols);
     $("btnColsHideAll").addEventListener("click", hideAllCols);
     $("btnColsResetFooter").addEventListener("click", resetHiddenCols);
+
+    // Smart Row-2 Overflow: keep all tools visible on Row 2, moving trailing ones into "Tools ▾" ONLY when viewport is too narrow
+    const topbarRow2 = $("topbarRow2");
+    const toolsGroup = $("topbarToolsGroup");
+    const overflowWrap = $("toolsOverflowWrap");
+    const overflowBtn = $("btnToolsOverflow");
+    const overflowMenu = $("toolsOverflowMenu");
+    const toolButtonsOrder = toolsGroup ? Array.from(toolsGroup.querySelectorAll(".tool-overflow-item")) : [];
+
+    function layoutTopbarOverflow() {
+      if (!topbarRow2 || !toolsGroup || !overflowWrap || !overflowMenu || !toolButtonsOrder.length) return;
+      // Put all tool buttons back into Row 2 first to measure natural fit
+      toolButtonsOrder.forEach((btn) => toolsGroup.appendChild(btn));
+      overflowWrap.classList.add("hidden");
+      overflowMenu.classList.add("hidden");
+
+      const maxW = topbarRow2.clientWidth;
+      if (topbarRow2.scrollWidth <= maxW + 2) return;
+
+      // Show Tools ▾ trigger and move trailing tool buttons into overflow menu until Row 2 fits cleanly on 1 line
+      overflowWrap.classList.remove("hidden");
+      for (let i = toolButtonsOrder.length - 1; i >= 0; i--) {
+        if (topbarRow2.scrollWidth <= maxW + 2) break;
+        overflowMenu.insertBefore(toolButtonsOrder[i], overflowMenu.firstChild);
+      }
+      if (!overflowMenu.children.length) {
+        overflowWrap.classList.add("hidden");
+      }
+    }
+
+    if (overflowBtn && overflowMenu) {
+      overflowBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        overflowMenu.classList.toggle("hidden");
+      });
+      document.addEventListener("click", (e) => {
+        if (!overflowWrap?.contains(e.target)) overflowMenu.classList.add("hidden");
+      });
+      overflowMenu.addEventListener("click", () => overflowMenu.classList.add("hidden"));
+    }
+    window.addEventListener("resize", layoutTopbarOverflow);
+    setTimeout(layoutTopbarOverflow, 60);
+
+    // Floating Overlay vs Side-by-Side Dock toggle (auto-enables overlay on narrow <= 1366px screens if user clicks ⧉)
+    const toggleDrawerOverlay = () => {
+      const dr = $("imagesDrawer");
+      const insp = $("rowInspector");
+      const nextOverlay = !(dr?.classList.contains("drawer-overlay") || insp?.classList.contains("drawer-overlay"));
+      dr?.classList.toggle("drawer-overlay", nextOverlay);
+      insp?.classList.toggle("drawer-overlay", nextOverlay);
+      toast(nextOverlay ? "Panels set to Floating Overlay mode (grid stays full width)." : "Panels docked side-by-side.");
+    };
+    $("btnDrawerOverlayToggle")?.addEventListener("click", toggleDrawerOverlay);
+    $("btnInspOverlayToggle")?.addEventListener("click", toggleDrawerOverlay);
+
+    // Sync active highlight on the slim right-edge dock rail
+    const syncDockRailActive = () => {
+      const drOpen = !$("imagesDrawer")?.classList.contains("hidden");
+      const inspOpen = !$("rowInspector")?.classList.contains("hidden");
+      $("btnDrawer")?.classList.toggle("active", drOpen && state.drawerTab !== "web");
+      $("btnWebDrawer")?.classList.toggle("active", drOpen && state.drawerTab === "web");
+      $("btnInspector")?.classList.toggle("active", inspOpen);
+    };
+    ["btnDrawer", "btnWebDrawer", "btnInspector", "btnCloseDrawer", "btnCloseInspector", "tabDrawerLocal", "tabDrawerWeb"].forEach((id) => {
+      $(id)?.addEventListener("click", () => setTimeout(syncDockRailActive, 0));
+    });
     $("btnClearColFilters").addEventListener("click", () => {
       if (!state.colFilters.size) return;
       state.colFilters.clear();
