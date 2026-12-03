@@ -1002,21 +1002,56 @@
     toast(`Auto-fixed ${changes.length} cell(s) across ${affectedRows.size} row(s).`);
   }
 
-  // ---------- Variations Helpers ----------
-  function getVariationsForRow(rowIdx) {
-    const idC = colIdx("ID");
-    const skuC = colIdx("SKU");
-    const pid = (state.products[rowIdx][idC] || "").trim();
-    const psku = (state.products[rowIdx][skuC] || "").trim();
+  // ---------- Variations Helpers (O(1) indexed lookup) ----------
+  let _varIdxCache = { ref: null, len: -1, hdrRef: null, byId: new Map(), bySku: new Map() };
+
+  function getVariationIndex() {
+    if (
+      _varIdxCache.ref === state.variations &&
+      _varIdxCache.len === (state.variations ? state.variations.length : 0) &&
+      _varIdxCache.hdrRef === state.variation_headers
+    ) {
+      return _varIdxCache;
+    }
+    const byId = new Map();
+    const bySku = new Map();
     const pidIdx = state.variation_headers.findIndex((h) => h.trim().toLowerCase() === "parent id");
     const pskuIdx = state.variation_headers.findIndex((h) => h.trim().toLowerCase() === "parent sku");
-    return state.variations.filter((v) => {
+    (state.variations || []).forEach((v) => {
       const vpid = pidIdx >= 0 ? (v[pidIdx] || "").trim() : "";
-      const vpsku = pskuIdx >= 0 ? (v[pskuIdx] || "").trim() : "";
-      if (pid && vpid === pid) return true;
-      if (!pid && psku && vpsku && vpsku.toLowerCase() === psku.toLowerCase()) return true;
-      return false;
+      const vpsku = pskuIdx >= 0 ? (v[pskuIdx] || "").trim().toLowerCase() : "";
+      if (vpid) {
+        let arr = byId.get(vpid);
+        if (!arr) { arr = []; byId.set(vpid, arr); }
+        arr.push(v);
+      }
+      if (vpsku) {
+        let arr = bySku.get(vpsku);
+        if (!arr) { arr = []; bySku.set(vpsku, arr); }
+        arr.push(v);
+      }
     });
+    _varIdxCache = {
+      ref: state.variations,
+      len: state.variations ? state.variations.length : 0,
+      hdrRef: state.variation_headers,
+      byId,
+      bySku,
+    };
+    return _varIdxCache;
+  }
+
+  function getVariationsForRow(rowIdx) {
+    const row = state.products[rowIdx];
+    if (!row) return [];
+    const idC = colIdx("ID");
+    const skuC = colIdx("SKU");
+    const pid = idC >= 0 ? (row[idC] || "").trim() : "";
+    const psku = skuC >= 0 ? (row[skuC] || "").trim().toLowerCase() : "";
+    const idx = getVariationIndex();
+    if (pid) return idx.byId.get(pid) || [];
+    if (psku) return idx.bySku.get(psku) || [];
+    return [];
   }
 
   // ---------- Undo / Redo History ----------
@@ -1811,6 +1846,11 @@
     updateColFiltersBadge();
     updateColsVisibilityButtons();
 
+    // Cache valid category/tag/attribute sets once per render instead of per cell
+    state._validCatSet = new Set((state.categories || []).map((x) => x.toLowerCase()));
+    state._validTagSet = new Set((state.tags || []).map((x) => x.toLowerCase()));
+    state._validAttrSet = new Set((state.attribute_tokens || []).map((x) => x.toLowerCase()));
+
     const { order: colOrder, frozenSet, tempFrozenSet } = getDisplayColumnOrder();
 
     // Header
@@ -2396,8 +2436,9 @@
   function updateStickyOffsets() {
     const tbl = $("sheetTable");
     if (!tbl || !tbl.tHead?.rows[0]) return;
-    tbl.querySelectorAll(".frozen-last").forEach((el) => el.classList.remove("frozen-last"));
+    // Phase 1: Batch ALL layout reads before any DOM writes to avoid multi-pass reflow thrashing
     const headerCells = Array.from(tbl.tHead.rows[0].cells);
+    const colOffsets = [];
     let left = 0;
     let lastFrozenCi = null;
     for (const th of headerCells) {
@@ -2409,26 +2450,37 @@
       if (!th.classList.contains("frozen-col")) break;
       const ci = th.dataset.ci;
       const w = th.offsetWidth || th.getBoundingClientRect().width;
-      tbl.querySelectorAll(`[data-ci="${ci}"]`).forEach((el) => {
-        el.style.left = `${left}px`;
-      });
+      colOffsets.push({ ci, left });
       left += w;
       lastFrozenCi = ci;
+    }
+
+    const headH = tbl.tHead.getBoundingClientRect().height || 34;
+    const frozenTrs = tbl.tBodies[0] ? Array.from(tbl.tBodies[0].querySelectorAll("tr.frozen-row")) : [];
+    const rowOffsets = [];
+    let topOffset = headH;
+    for (const tr of frozenTrs) {
+      rowOffsets.push({ tr, top: topOffset });
+      topOffset += tr.getBoundingClientRect().height || 40;
+    }
+
+    // Phase 2: Apply all DOM style writes together
+    tbl.querySelectorAll(".frozen-last").forEach((el) => el.classList.remove("frozen-last"));
+    for (const { ci, left: l } of colOffsets) {
+      const px = `${l}px`;
+      tbl.querySelectorAll(`[data-ci="${ci}"]`).forEach((el) => {
+        el.style.left = px;
+      });
     }
     if (lastFrozenCi !== null) {
       tbl.querySelectorAll(`[data-ci="${lastFrozenCi}"]`).forEach((el) => el.classList.add("frozen-last"));
     }
-
-    // Sticky top offsets for frozen rows (stacked right under thead)
-    const headH = tbl.tHead.getBoundingClientRect().height || 34;
-    let topOffset = headH;
-    const frozenTrs = tbl.tBodies[0] ? Array.from(tbl.tBodies[0].querySelectorAll("tr.frozen-row")) : [];
-    for (const tr of frozenTrs) {
-      const cells = Array.from(tr.cells);
-      for (const td of cells) {
-        td.style.top = `${topOffset}px`;
+    for (const { tr, top } of rowOffsets) {
+      const px = `${top}px`;
+      const cells = tr.cells;
+      for (let i = 0; i < cells.length; i++) {
+        cells[i].style.top = px;
       }
-      topOffset += tr.getBoundingClientRect().height || 40;
     }
   }
 
@@ -2472,10 +2524,10 @@
     const parts = val.trim() ? val.split(/\s*;\s*/).map((s) => s.trim()).filter(Boolean) : [];
     const validSet =
       hLow === "categories"
-        ? new Set(state.categories.map((x) => x.toLowerCase()))
+        ? (state._validCatSet || new Set())
         : hLow === "tags"
-        ? new Set(state.tags.map((x) => x.toLowerCase()))
-        : new Set(state.attribute_tokens.map((x) => x.toLowerCase()));
+        ? (state._validTagSet || new Set())
+        : (state._validAttrSet || new Set());
 
     if (parts.length === 0) {
       const ph = document.createElement("span");
@@ -2527,9 +2579,10 @@
         });
 
         const img = document.createElement("img");
+        img.loading = "lazy";
+        img.decoding = "async";
         img.referrerPolicy = "no-referrer";
         img.src = imagePreviewSrc(tok);
-        img.loading = "lazy";
         img.onload = () => {
           const w = img.naturalWidth;
           const h = img.naturalHeight;
@@ -8809,6 +8862,25 @@
       syncStudioControlsFromItem(it);
       renderStudioCanvas();
     });
+    $("btnStudioFitWhole")?.addEventListener("click", () => {
+      const it = studio.items[studio.idx];
+      if (!it) return;
+      it.fit = "contain";
+      it.zoom = 1;
+      it.panX = 0;
+      it.panY = 0;
+      it.align = "center";
+      syncStudioControlsFromItem(it);
+      renderStudioCanvas();
+    });
+    $("lblStudioZoom")?.addEventListener("click", () => {
+      const it = studio.items[studio.idx];
+      if (!it) return;
+      it.zoom = 1;
+      $("studioZoom").value = "1";
+      $("studioZoomVal").textContent = "1.00";
+      renderStudioCanvas();
+    });
     $("studioZoom").addEventListener("input", () => {
       const it = studio.items[studio.idx];
       if (!it) return;
@@ -8928,7 +9000,7 @@
         const it = studio.items[studio.idx];
         if (!it) return;
         e.preventDefault();
-        const nextZ = Math.max(1, Math.min(3, +(it.zoom + (e.deltaY < 0 ? 0.08 : -0.08)).toFixed(2)));
+        const nextZ = Math.max(0.2, Math.min(3, +(it.zoom + (e.deltaY < 0 ? 0.08 : -0.08)).toFixed(2)));
         it.zoom = nextZ;
         $("studioZoom").value = String(nextZ);
         $("studioZoomVal").textContent = nextZ.toFixed(2);

@@ -655,6 +655,10 @@ tr:hover .row-pin-btn { opacity: 0.85; }
   border-bottom: 2px solid var(--primary) !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
+.sheet-table tbody tr:not(.frozen-row) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 66px;
+}
 .sheet-table th.frozen-last, .sheet-table td.frozen-last { border-right: 2px solid var(--primary) !important; box-shadow: 2px 0 6px rgba(0, 0, 0, 0.25); }
 .col-pin-btn {
   background: transparent;

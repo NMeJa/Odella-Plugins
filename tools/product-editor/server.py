@@ -30,7 +30,7 @@ from typing import Any
 
 from xlsx_io import read_xlsx, write_xlsx
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 DEFAULT_UPDATE_REPO = "NMeJa/odella-sheet-editor-releases"
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))

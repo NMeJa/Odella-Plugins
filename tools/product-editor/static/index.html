@@ -970,13 +970,14 @@
               <button type="button" id="btnStudioAlignTop" class="btn btn-sm btn-ghost" title="Snap crop to Top (best for model headshots)">Top</button>
               <button type="button" id="btnStudioAlignCenter" class="btn btn-sm btn-ghost" title="Snap crop to Center">Center</button>
               <button type="button" id="btnStudioAlignBottom" class="btn btn-sm btn-ghost" title="Snap crop to Bottom">Bottom</button>
+              <button type="button" id="btnStudioFitWhole" class="btn btn-sm btn-secondary" title="Fit entire image inside frame with transparent padding (PNG)">Fit Whole</button>
               <button type="button" id="btnStudioReset" class="btn btn-sm btn-ghost" title="Reset crop, zoom &amp; rotation">Reset</button>
             </div>
             <div class="row-gap" style="align-items:center;">
               <label class="label-sm" for="studioStraighten" style="margin:0;cursor:pointer;" id="lblStudioStraighten" title="Click to reset straighten to 0°">Tilt: <span id="studioStraightenVal">0.0</span>°</label>
               <input id="studioStraighten" type="range" min="-15" max="15" step="0.5" value="0" style="width:92px;">
-              <label class="label-sm" for="studioZoom" style="margin:0;">Zoom: <span id="studioZoomVal">1.00</span>×</label>
-              <input id="studioZoom" type="range" min="1" max="3" step="0.02" value="1" style="width:96px;">
+              <label class="label-sm" for="studioZoom" id="lblStudioZoom" style="margin:0;cursor:pointer;" title="Click to reset zoom to 1.00×">Zoom: <span id="studioZoomVal">1.00</span>×</label>
+              <input id="studioZoom" type="range" min="0.2" max="3" step="0.02" value="1" style="width:104px;">
               <span id="studioDimBadge" class="muted-sm mono"></span>
               <span id="studioSizeBadge" class="muted-sm mono" style="color:var(--accent);"></span>
             </div>
