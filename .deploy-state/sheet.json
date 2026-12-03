@@ -1,5 +1,5 @@
 {
-  "deployed_at": "2026-11-26T16:29:51Z",
+  "deployed_at": "2026-12-03T20:20:54Z",
   "hashes": {
     "includes/admin.php": "d89d6d3e026da943fcaf2be8d18086b8d1ccf439c4e70eba82569726b91c34a3",
     "includes/apply.php": "c902b9d022523c8b18aeb338265e8956c773c2ac4b6cd98807da2cf430a9b079",
@@ -12,7 +12,7 @@
     "includes/images.php": "ea5e6e61e0ae78cb34321f320a31d2e1ac7031f96770ca2760cf8698c18ba569",
     "includes/meta.php": "ecb057c6a09a39073c7dff27d6ee3574a138a2815be791d11f18d6dca84af660",
     "includes/prices.php": "f3a357a64ddea1c9308863363752b9d33e1e1454495710da0e440092c2c342f8",
-    "includes/rest-api.php": "11d1fbe2f8aa3104374bf944371b7a3b9fd6ac10eae2c14d0aa5f5c6a61c6d58",
+    "includes/rest-api.php": "dd90595a3ab094a869fc099e40727dfb4dfcbf0a5198090ea678d5661eaeca60",
     "includes/sheet-scripts.php": "297008772f754e2e07d5dd166d5e22a85c6e7767a4632ab3dda9d910d6e663b2",
     "includes/validate.php": "76f35d2073a7c3eb11b2348cad4a2874cb7e441c216234558b7e2220e82e1399",
     "includes/xlsx.php": "07c09e21d2716286a51e9e418151d8ece927805bc109f0d2f9949a47b13a8269",

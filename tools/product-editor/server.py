@@ -30,7 +30,7 @@ from typing import Any
 
 from xlsx_io import read_xlsx, write_xlsx
 
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 DEFAULT_UPDATE_REPO = "NMeJa/odella-sheet-editor-releases"
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
@@ -141,23 +141,35 @@ def wp_rest_request(
         headers["Content-Type"] = "application/json"
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
-    req = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8", "replace")
-            return json.loads(raw) if raw.strip() else {"ok": True}
-    except urllib.error.HTTPError as he:
-        err_raw = he.read().decode("utf-8", "replace")
+    last_err = ""
+    payload_kb = round(len(data) / 1024, 1) if data else 0
+    for attempt in range(3):
+        req = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
         try:
-            parsed = json.loads(err_raw)
-            msg = parsed.get("error") or parsed.get("message") or err_raw[:280]
-        except Exception:
-            msg = err_raw[:280]
-        if he.code in (401, 403):
-            return {"ok": False, "error": f"Authentication failed (HTTP {he.code}): check Username & Application Password. ({msg})"}
-        return {"ok": False, "error": f"Server HTTP {he.code}: {msg}"}
-    except Exception as exc:
-        return {"ok": False, "error": f"Connection failed: {exc}"}
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", "replace")
+                return json.loads(raw) if raw.strip() else {"ok": True}
+        except urllib.error.HTTPError as he:
+            err_raw = he.read().decode("utf-8", "replace")
+            try:
+                parsed = json.loads(err_raw)
+                msg = parsed.get("error") or parsed.get("message") or err_raw[:280]
+            except Exception:
+                msg = err_raw[:280]
+            if he.code in (401, 403):
+                return {"ok": False, "error": f"Authentication failed (HTTP {he.code}): check Username & Application Password. ({msg})"}
+            if he.code in (502, 503, 504) and attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+                last_err = f"Server HTTP {he.code}: {msg}"
+                continue
+            return {"ok": False, "error": f"Server HTTP {he.code} ({payload_kb} KB): {msg}"}
+        except Exception as exc:
+            last_err = str(exc)
+            if attempt < 2:
+                time.sleep(1.2 * (attempt + 1))
+                continue
+            return {"ok": False, "error": f"Connection failed ({endpoint}, {payload_kb} KB): {last_err}"}
+    return {"ok": False, "error": f"Connection failed ({endpoint}): {last_err}"}
 
 
 def remember_recent_file(path_str: str) -> None:
@@ -1689,6 +1701,11 @@ def _run_update_install(asset_url: str, asset_name: str, checksum_url: str) -> N
         subprocess.Popen(
             ["cmd.exe", "/c", str(script_path)],
             creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW,
+            cwd=str(Path.home()),
+            env=clean_subprocess_env(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             close_fds=True,
         )
         FORCE_EXIT_AT = time.monotonic()
@@ -2312,8 +2329,9 @@ class EditorHandler(BaseHTTPRequestHandler):
 
                 products_all = [list(r) for r in (body.get("products") or [])]
                 paths_map = dict(body.get("paths") or {})
-                zip_b64 = ""
+                zip_upload_id = ""
                 zip_name = ""
+                zip_bytes_raw = b""
                 updated_products = None
                 updated_paths = None
 
@@ -2334,8 +2352,29 @@ class EditorHandler(BaseHTTPRequestHandler):
                         updated_paths = paths_map
                         zp = Path(str(zip_res.get("zip_path") or ""))
                         if zp.is_file() and int(zip_res.get("total") or 0) > 0:
-                            zip_b64 = base64.b64encode(zp.read_bytes()).decode("ascii")
+                            zip_bytes_raw = zp.read_bytes()
                             zip_name = zp.name
+
+                # Upload image zip in safe 1.2 MB chunks so Hostinger/Cloudflare/PHP POST limits never drop the connection
+                if zip_bytes_raw:
+                    chunk_size = 1200 * 1024
+                    upload_id = f"u{int(time.time())}_{os.getpid()}"
+                    total_chunks = (len(zip_bytes_raw) + chunk_size - 1) // chunk_size
+                    for c_idx in range(total_chunks):
+                        chunk = zip_bytes_raw[c_idx * chunk_size : (c_idx + 1) * chunk_size]
+                        c_res = wp_rest_request("POST", "push-upload-chunk", {
+                            "upload_id": upload_id,
+                            "chunk_index": c_idx,
+                            "total_chunks": total_chunks,
+                            "chunk_base64": base64.b64encode(chunk).decode("ascii"),
+                        }, timeout=120)
+                        if not c_res.get("ok"):
+                            if updated_products is not None:
+                                c_res["updated_products"] = updated_products
+                                c_res["updated_paths"] = updated_paths
+                            self._send_json(c_res)
+                            return
+                    zip_upload_id = upload_id
 
                 headers = list(body.get("headers") or [])
                 var_headers = list(body.get("variation_headers") or [])
@@ -2376,7 +2415,7 @@ class EditorHandler(BaseHTTPRequestHandler):
 
                 res = wp_rest_request("POST", "push-start", {
                     "xlsx_base64": xlsx_b64,
-                    "zip_base64": zip_b64,
+                    "zip_upload_id": zip_upload_id,
                     "batch_size": batch_size,
                     "trash_missing": trash_missing,
                 }, timeout=180)
@@ -2496,11 +2535,32 @@ def find_free_port(preferred: int = 8765) -> int:
     return 0
 
 
+def clean_subprocess_env() -> dict[str, str]:
+    """Return an environment stripped of PyInstaller _MEI paths so child processes never lock _MEI temp dirs."""
+    env = dict(os.environ)
+    env.pop("_MEIPASS2", None)
+    meipass = str(getattr(sys, "_MEIPASS", "") or "").strip()
+    if meipass:
+        mei_low = os.path.normcase(os.path.abspath(meipass))
+        for var in ("PATH", "Path", "TCL_LIBRARY", "TK_LIBRARY"):
+            val = env.get(var)
+            if not val:
+                continue
+            parts = [p for p in val.split(os.pathsep) if p and not os.path.normcase(os.path.abspath(p)).startswith(mei_low)]
+            if parts:
+                env[var] = os.pathsep.join(parts)
+            else:
+                env.pop(var, None)
+    return env
+
+
 def launch_app_window(url: str, force_tab: bool = False) -> bool:
     """Open URL in Edge/Chrome standalone --app window (full browser engine, own window)."""
     if not force_tab and os.name == "nt":
         import subprocess
 
+        DETACHED_PROCESS = 0x00000008
+        CREATE_NEW_PROCESS_GROUP = 0x00000200
         candidates = [
             Path(os.environ.get("PROGRAMFILES(X86)", "")) / "Microsoft/Edge/Application/msedge.exe",
             Path(os.environ.get("PROGRAMFILES", "")) / "Microsoft/Edge/Application/msedge.exe",
@@ -2515,6 +2575,11 @@ def launch_app_window(url: str, force_tab: bool = False) -> bool:
                         [str(exe), f"--app={url}", "--window-size=1280,760"],
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
+                        stdin=subprocess.DEVNULL,
+                        cwd=str(Path.home()),
+                        env=clean_subprocess_env(),
+                        close_fds=True,
+                        creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
                     )
                     return True
                 except Exception:

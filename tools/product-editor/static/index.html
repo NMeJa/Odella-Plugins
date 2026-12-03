@@ -1283,6 +1283,41 @@
     </div>
   </div>
 
+  <!-- Multi-Place Image Replacement Confirmation Modal -->
+  <div id="studioMultiReplaceModal" class="modal-backdrop hidden" style="z-index:265;">
+    <div class="modal" style="max-width:600px;">
+      <div class="modal-header">
+        <h3>⚠ Image Used in Multiple Places</h3>
+        <button class="icon-btn" id="btnMultiRepClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="studioMultiRepText" class="muted-sm" style="margin-top:0;line-height:1.5;"></p>
+        <div class="var-table-wrap" style="max-height:240px;margin:10px 0;">
+          <table class="var-table">
+            <thead>
+              <tr>
+                <th style="width:60px;">Row</th>
+                <th style="width:105px;">SKU</th>
+                <th>Product</th>
+                <th style="width:120px;">Field</th>
+              </tr>
+            </thead>
+            <tbody id="studioMultiRepBody"></tbody>
+          </table>
+        </div>
+        <label id="studioMultiRepApplyAllWrap" class="checkbox-row hidden" style="margin-top:8px;">
+          <input type="checkbox" id="chkMultiRepApplyAll">
+          <span>Apply this choice to all remaining multi-place images</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btnMultiRepCancel" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="btnMultiRepOne" class="btn btn-secondary">Replace Only Current</button>
+        <button type="button" id="btnMultiRepAll" class="btn btn-primary">Replace All Places</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Image Save Conflict Modal (Replace / Increment / Cancel) -->
   <div id="studioConflictModal" class="modal-backdrop hidden" style="z-index:260;">
     <div class="modal" style="max-width:480px;">

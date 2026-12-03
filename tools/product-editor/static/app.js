@@ -6715,6 +6715,43 @@
     dragOrigPanY: 0,
   };
 
+  function normalizeImageIdentity(tok) {
+    const p = parsePictureToken(tok);
+    if (p.kind === "url") {
+      return "url:" + p.file.split("?")[0].toLowerCase();
+    }
+    if (p.kind === "file") {
+      const realP = state.paths[tok] || state.paths[p.file] || "";
+      return "file:" + (realP ? realP.toLowerCase() : p.file.toLowerCase());
+    }
+    return "";
+  }
+
+  function findImageUsagesInSheet(tok) {
+    const targetKey = normalizeImageIdentity(tok);
+    if (!targetKey) return [];
+    const imgCols = [colIdx("Featured image"), colIdx("Hover image"), colIdx("Gallery images")].filter((c) => c >= 0);
+    const skuC = colIdx("SKU");
+    const nameC = colIdx("Name");
+    const usages = [];
+    state.products.forEach((row, rIdx) => {
+      if (!row || isRowEmpty(row)) return;
+      const sku = skuC >= 0 ? String(row[skuC] || "").trim() : "";
+      const name = nameC >= 0 ? String(row[nameC] || "").trim() : "";
+      imgCols.forEach((ci) => {
+        const header = state.headers[ci] || "";
+        const hLow = header.trim().toLowerCase();
+        const tokens = splitPictures(row[ci] || "");
+        tokens.forEach((t, ti) => {
+          if (normalizeImageIdentity(t) === targetKey) {
+            usages.push({ rIdx, ci, hLow, fieldLabel: header, tokenIdx: ti, sku, name, tok: t });
+          }
+        });
+      });
+    });
+    return usages;
+  }
+
   function makeStudioItemFromCell(rIdx, ci, hLow, tok, tokenIdx) {
     const parsed = parsePictureToken(tok);
     let src = "";
@@ -6732,6 +6769,8 @@
     const skuC = colIdx("SKU");
     const sku = skuC >= 0 && state.products[rIdx] ? (state.products[rIdx][skuC] || "").trim() : "";
     const folder = parsed.folder || suggestFileBirdFolderForRow(rIdx) || "";
+    const imageKey = normalizeImageIdentity(tok);
+    const usages = findImageUsagesInSheet(tok);
     return {
       label: `${sku ? sku + " · " : ""}${filename}`,
       src,
@@ -6742,11 +6781,15 @@
       hLow,
       tokenIdx,
       folder,
+      origToken: tok,
+      imageKey,
+      usages,
     };
   }
 
   function openBadRatioStudio() {
     const collected = [];
+    const seenKeys = new Set();
     const imgCols = [colIdx("Featured image"), colIdx("Hover image"), colIdx("Gallery images")].filter((c) => c >= 0);
     const targetRows = state.ratioBadRows.size
       ? Array.from(state.ratioBadRows).sort((a, b) => a - b)
@@ -6765,6 +6808,9 @@
         tokens.forEach((tok, ti) => {
           const parsed = parsePictureToken(tok);
           if (parsed.kind === "url" || parsed.kind === "file") {
+            const key = normalizeImageIdentity(tok);
+            if (key && seenKeys.has(key)) return;
+            if (key) seenKeys.add(key);
             collected.push(makeStudioItemFromCell(rIdx, ci, hLow, tok, ti));
           }
         });
@@ -6822,9 +6868,11 @@
     studio.items.forEach((it, i) => {
       const card = document.createElement("div");
       card.className = "studio-thumb-item" + (i === studio.idx ? " active" : "") + (it.saved ? " saved" : "");
+      const uCount = (it.usages && it.usages.length) || 0;
+      const uBadge = uCount > 1 ? ` <span class="tpl-badge" style="font-size:9.5px;padding:0 5px;">×${uCount}</span>` : "";
       card.innerHTML = `
         <img src="${esc(it.src)}" loading="lazy" alt="">
-        <div class="studio-thumb-meta" title="${esc(it.label)}">${it.saved ? "✓ " : ""}${esc(it.label)}</div>
+        <div class="studio-thumb-meta" title="${esc(it.label)}${uCount > 1 ? ` (used in ${uCount} places)` : ""}">${it.saved ? "✓ " : ""}${esc(it.label)}${uBadge}</div>
       `;
       card.addEventListener("click", () => selectStudioItem(i));
       strip.appendChild(card);
@@ -7106,6 +7154,45 @@
     scheduleStudioSizeEstimate();
   }
 
+  function promptStudioMultiReplace(filename, usages, hasMore) {
+    return new Promise((resolve) => {
+      const modal = $("studioMultiReplaceModal");
+      $("studioMultiRepText").textContent =
+        `"${filename}" is used in ${usages.length} places across your sheet. Replacing all places keeps every row and image slot in sync with the edited image.`;
+      $("btnMultiRepAll").textContent = `Replace All ${usages.length} Places`;
+      const body = $("studioMultiRepBody");
+      body.innerHTML = "";
+      usages.forEach((u) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="mono">#${u.rIdx + 2}</td>
+          <td class="mono">${esc(u.sku || "—")}</td>
+          <td>${esc((u.name || "").slice(0, 42) || "(unnamed)")}</td>
+          <td>${esc(u.fieldLabel)}</td>
+        `;
+        body.appendChild(tr);
+      });
+      const chkWrap = $("studioMultiRepApplyAllWrap");
+      const chk = $("chkMultiRepApplyAll");
+      chk.checked = false;
+      chkWrap.classList.toggle("hidden", !hasMore);
+
+      const finish = (action) => {
+        modal.classList.add("hidden");
+        $("btnMultiRepAll").onclick = null;
+        $("btnMultiRepOne").onclick = null;
+        $("btnMultiRepCancel").onclick = null;
+        $("btnMultiRepClose").onclick = null;
+        resolve({ action, applyAll: hasMore && chk.checked });
+      };
+      $("btnMultiRepAll").onclick = () => finish("all");
+      $("btnMultiRepOne").onclick = () => finish("one");
+      $("btnMultiRepCancel").onclick = () => finish("cancel");
+      $("btnMultiRepClose").onclick = () => finish("cancel");
+      modal.classList.remove("hidden");
+    });
+  }
+
   function promptStudioConflict(info, hasMore) {
     return new Promise((resolve) => {
       const modal = $("studioConflictModal");
@@ -7160,6 +7247,8 @@
     let sheetUpdated = false;
     let lastErr = "";
     let bulkConflictMode = "ask";
+    let bulkMultiMode = "ask"; // "ask" | "all" | "one"
+    let totalReplacedCells = 0;
 
     try {
       for (let k = 0; k < validIndices.length; k++) {
@@ -7171,6 +7260,24 @@
           lastErr = `Could not load "${it.filename}".`;
           toast(lastErr, true);
           continue;
+        }
+
+        // Check if this image is used in multiple places before saving
+        const liveUsages = it.origToken ? findImageUsagesInSheet(it.origToken) : [];
+        let replaceScope = "one";
+        if (liveUsages.length > 1) {
+          if (bulkMultiMode !== "ask") {
+            replaceScope = bulkMultiMode;
+          } else {
+            const mChoice = await promptStudioMultiReplace(it.filename, liveUsages, k < validIndices.length - 1);
+            if (mChoice.action === "cancel") {
+              cancelledCount++;
+              if (mChoice.applyAll) break;
+              continue;
+            }
+            replaceScope = mChoice.action;
+            if (mChoice.applyAll) bulkMultiMode = mChoice.action;
+          }
         }
 
         drawStudioToCanvas(offscreen, it, false);
@@ -7219,8 +7326,30 @@
         state.paths[newTok] = res.copy_path;
         state.paths[res.copy_name] = res.copy_path;
 
-        // Update the product cell in the sheet if this image came from a product row
-        if (it.rIdx >= 0 && it.ci >= 0 && state.products[it.rIdx]) {
+        // Update all matching places (or only current place if user chose Replace Only Current)
+        if (replaceScope === "all" && liveUsages.length > 0) {
+          if (!sheetUpdated) pushUndo();
+          const targetKey = normalizeImageIdentity(it.origToken);
+          const touchedCells = new Set();
+          liveUsages.forEach((u) => {
+            const cellId = `${u.rIdx}:${u.ci}`;
+            if (touchedCells.has(cellId) || !state.products[u.rIdx]) return;
+            touchedCells.add(cellId);
+            const uFolder = parsePictureToken(u.tok).folder || suggestFileBirdFolderForRow(u.rIdx) || it.folder || "";
+            const uNewTok = uFolder ? `${uFolder}/${res.copy_name}` : res.copy_name;
+            state.paths[uNewTok] = res.copy_path;
+            if (u.hLow === "gallery images") {
+              const parts = splitPictures(state.products[u.rIdx][u.ci] || "");
+              const nextParts = parts.map((pTok) => (normalizeImageIdentity(pTok) === targetKey ? uNewTok : pTok));
+              state.products[u.rIdx][u.ci] = nextParts.join("; ");
+            } else {
+              state.products[u.rIdx][u.ci] = uNewTok;
+            }
+            totalReplacedCells++;
+          });
+          it.origToken = newTok;
+          sheetUpdated = true;
+        } else if (it.rIdx >= 0 && it.ci >= 0 && state.products[it.rIdx]) {
           if (!sheetUpdated) pushUndo();
           if (it.hLow === "gallery images") {
             const parts = splitPictures(state.products[it.rIdx][it.ci] || "");
@@ -7231,6 +7360,8 @@
           } else {
             state.products[it.rIdx][it.ci] = newTok;
           }
+          it.origToken = newTok;
+          totalReplacedCells++;
           sheetUpdated = true;
         }
       }

@@ -30,6 +30,12 @@ function ops_register_rest_routes(): void
         'permission_callback' => $perm,
     ]);
 
+    register_rest_route($ns, '/push-upload-chunk', [
+        'methods' => 'POST',
+        'callback' => 'ops_rest_push_upload_chunk',
+        'permission_callback' => $perm,
+    ]);
+
     register_rest_route($ns, '/push-start', [
         'methods' => 'POST',
         'callback' => 'ops_rest_push_start',
@@ -215,6 +221,36 @@ function ops_rest_pull(WP_REST_Request $req): WP_REST_Response
     }
 }
 
+function ops_rest_push_upload_chunk(WP_REST_Request $req): WP_REST_Response
+{
+    if (function_exists('set_time_limit')) {
+        @set_time_limit(120);
+    }
+    $body = $req->get_json_params();
+    $upload_id = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($body['upload_id'] ?? ''));
+    $chunk_index = max(0, (int) ($body['chunk_index'] ?? 0));
+    $chunk_b64 = (string) ($body['chunk_base64'] ?? '');
+    if ($upload_id === '' || $chunk_b64 === '') {
+        return new WP_REST_Response(['ok' => false, 'error' => 'Missing upload_id or chunk data.'], 400);
+    }
+    $raw = base64_decode($chunk_b64, true);
+    if (!is_string($raw)) {
+        return new WP_REST_Response(['ok' => false, 'error' => 'Invalid base64 chunk data.'], 400);
+    }
+    $tmp_zip = rtrim(get_temp_dir(), '\\/') . '/ops-chunk-' . $upload_id . '.zip';
+    $flags = $chunk_index === 0 ? 0 : FILE_APPEND;
+    $written = @file_put_contents($tmp_zip, $raw, $flags);
+    if ($written === false) {
+        return new WP_REST_Response(['ok' => false, 'error' => 'Could not write uploaded chunk on server.'], 500);
+    }
+    return new WP_REST_Response([
+        'ok' => true,
+        'upload_id' => $upload_id,
+        'chunk_index' => $chunk_index,
+        'received_bytes' => (int) @filesize($tmp_zip),
+    ], 200);
+}
+
 function ops_rest_push_start(WP_REST_Request $req): WP_REST_Response
 {
     if (function_exists('set_time_limit')) {
@@ -235,8 +271,17 @@ function ops_rest_push_start(WP_REST_Request $req): WP_REST_Response
 
     $zip_files = [];
     $zip_dir = '';
+    $zip_upload_id = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($body['zip_upload_id'] ?? ''));
     $zip_b64 = (string) ($body['zip_base64'] ?? '');
-    if ($zip_b64 !== '') {
+    $tmp_zip = '';
+    if ($zip_upload_id !== '') {
+        $cand_zip = rtrim(get_temp_dir(), '\\/') . '/ops-chunk-' . $zip_upload_id . '.zip';
+        if (!is_file($cand_zip)) {
+            @unlink($tmp_xlsx);
+            return new WP_REST_Response(['ok' => false, 'error' => 'Uploaded image zip was not found on server. Please retry push.'], 400);
+        }
+        $tmp_zip = $cand_zip;
+    } elseif ($zip_b64 !== '') {
         $zip_raw = base64_decode($zip_b64, true);
         if (!is_string($zip_raw) || $zip_raw === '') {
             @unlink($tmp_xlsx);
@@ -244,6 +289,8 @@ function ops_rest_push_start(WP_REST_Request $req): WP_REST_Response
         }
         $tmp_zip = rtrim(get_temp_dir(), '\\/') . '/ops-rest-zip-' . wp_generate_password(10, false, false) . '.zip';
         file_put_contents($tmp_zip, $zip_raw);
+    }
+    if ($tmp_zip !== '') {
         $opened = ops_open_image_zip($tmp_zip);
         @unlink($tmp_zip);
         $zip_files = $opened['files'];
