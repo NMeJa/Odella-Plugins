@@ -14,21 +14,15 @@ defined('ABSPATH') || exit;
  * @var array<string, string>
  */
 $GLOBALS['odella_redirects'] = [
-    '/ka/product-category/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98/'
-        => 'https://odella.ge/ka/product-category/women/scarf-women/headscarf-women/',
-    '/ka/product/women/scarf-women/square-scarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-oscen/'
-        => 'https://odella.ge/ka/product/women/scarf-women/headscarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-oscen/',
-    '/ka/product/women/scarf-women/square-scarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-juin/'
-        => 'https://odella.ge/ka/product/women/scarf-women/headscarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-juin/',
-    '/ka/product/women/scarf-women/square-scarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-cafard/'
-        => 'https://odella.ge/ka/product/women/scarf-women/headscarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-cafard/',
-    '/ka/product/women/scarf-women/square-scarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-vineyard/'
-        => 'https://odella.ge/ka/product/women/scarf-women/headscarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-vineyard/',
-    '/ka/product/women/scarf-women/square-scarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-morango/'
-        => 'https://odella.ge/ka/product/women/scarf-women/headscarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-morango/',
-    '/ka/product/women/scarf-women/square-scarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-filo/'
-        => 'https://odella.ge/ka/product/women/scarf-women/headscarf-women/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98-filo/',
+    '/product-category/%e1%83%90%e1%83%91%e1%83%a0%e1%83%94%e1%83%a8%e1%83%a3%e1%83%9b%e1%83%98%e1%83%a1-%e1%83%97%e1%83%90%e1%83%95%e1%83%a1%e1%83%90%e1%83%91%e1%83%a3%e1%83%a0%e1%83%90%e1%83%95%e1%83%98/'
+        => 'https://odella.ge/product-category/women/scarf-women/',
+    '/product-category/women/scarf-women/headscarf-women/'
+        => 'https://odella.ge/product-category/women/scarf-women/square-scarf-women/',
 ];
+
+add_filter('allowed_redirect_hosts', function (array $hosts): array {
+    return array_merge($hosts, ['odella.ge', 'www.odella.ge', 'odellagifts.com', 'www.odellagifts.com']);
+});
 
 add_action('template_redirect', 'nmj_swoof_redirect', 1);
 add_action('template_redirect', 'nmj_legacy_redirects', 1);
@@ -133,15 +127,28 @@ function nmj_swoof_redirect(): void
 
 function nmj_legacy_redirects(): void
 {
+    $raw_uri = $_SERVER['REQUEST_URI'] ?? '';
+    $request = wp_parse_url($raw_uri, PHP_URL_PATH);
+    if (!is_string($request) || $request === '') {
+        return;
+    }
+
+    // Legacy directory-prefix URLs (/ka/... and /en/...) -> domain-per-language URLs.
+    if (preg_match('#^/(ka|en)(/.*)?$#i', $request, $m)) {
+        $lang = strtolower($m[1]);
+        $rest = isset($m[2]) && $m[2] !== '' ? $m[2] : '/';
+        $host = ($lang === 'en') ? 'https://odellagifts.com' : 'https://odella.ge';
+        $query = wp_parse_url($raw_uri, PHP_URL_QUERY);
+        $target = $host . $rest . (is_string($query) && $query !== '' ? '?' . $query : '');
+        wp_safe_redirect($target, 301);
+        exit;
+    }
+
     $odella_redirects = $GLOBALS['odella_redirects'] ?? null;
     if (!is_array($odella_redirects) || $odella_redirects === []) {
         return;
     }
 
-    $request = wp_parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
-    if (!is_string($request) || $request === '') {
-        return;
-    }
     $request = trailingslashit(rawurldecode($request));
 
     foreach ($odella_redirects as $from => $to) {

@@ -1,5 +1,5 @@
 {
-  "deployed_at": "2026-11-25T19:20:24Z",
+  "deployed_at": "2026-12-09T19:56:27Z",
   "hashes": {
     "assets/css/add-to-cart.css": "d4f121fc7ac303cc4014267ec11e6fb207665ca45277aa608b498a81be77cdba",
     "assets/css/full-page-scroll.css": "e8bdc22d9ee96291fe601e280522f6af7d3b5ba51e72e7711445643b69a34fc4",
@@ -23,7 +23,7 @@
     "includes/cache-warmer.php": "c8731e39005430d169e916216289b8f6f362a3836352a5db3dc3ca57389cc5ef",
     "includes/cart-refresh.php": "28255e6f20ccbb3dc97c53572b56ddbbedd672986477355609d2fbe22fd7bf98",
     "includes/checkout.php": "02a84fabf004bb22cc12ece09c395bbea5369569e34989cf1f601a50a2156bcd",
-    "includes/filter-query.php": "0205efb475b6824ac06deaae03f6875ee59dee570a235bdda0158a4792e21a82",
+    "includes/filter-query.php": "2cff2a4c5ad1aaa09369b2857e70757aa3f10400364a93d6aefd5d4a96b577cf",
     "includes/i18n.php": "0c8d9f341164e4a3cfacad451ec24028bda72284915515d412be0e4fbcb824e5",
     "includes/plugin.php": "37dce2ddd10e356e8cba0b817cedf2298be5c85db63bec383a367afe932084e5",
     "includes/product-index.php": "0fcda36e663c57e6510639ad91030739f5fd3cc03b30c96cb935c5c7eccce21b",
@@ -39,7 +39,7 @@
     "includes/widgets/traits/atc-content-controls.php": "00fba93feda8c09402f5e0470e469fc48b10172e9cdc0c3c69ac24baf21f9be5",
     "includes/widgets/traits/atc-style-controls.php": "e22a20b99f22decb46abb1ce768c70f077a55d720953bcb326f508d8859c2b6f",
     "includes/widgets/variation-selector-widget.php": "4594d6bf2702e51299c4de55f9b9eb060a65e84c40b7e64dd20b7a54eacae71f",
-    "odella-elementor-widgets.php": "261e7f165df07baa2dd3cc5292d32963ba53f825e224e3a6d17cb7e189979bbd"
+    "odella-elementor-widgets.php": "fc289b49c3338eceae7ea2c8ef81e671abd1b83eb38b682ceb7bf484909cea2f"
   },
   "target": "plugin"
 }
