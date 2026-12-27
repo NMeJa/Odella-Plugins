@@ -1015,7 +1015,263 @@ function odella_pricing_variation_prices_hash( $hash, $product, $for_display ) {
     $hash[]   = 'odella_r9';
     $hash[]   = ( $zone && method_exists( $zone, 'get_id' ) ) ? (string) $zone->get_id() : '';
     $hash[]   = $settings['rounding'] . '|' . $settings['reduce_by'] . '|' . $settings['fee_percent'] . '|' . $settings['round_after_tax'];
+    $hash[]   = odella_sale_rules_hash_token();
     return $hash;
+}
+
+/* =========================================================================
+ * Zone-Aware Automatic Percentage Sale Rules (Georgia / Eurozone / Global)
+ * ========================================================================= */
+
+/**
+ * Current customer pricing zone key: 'georgia', 'eurozone', or 'global'.
+ */
+function odella_sale_current_zone_key(): string {
+    $zone = function_exists( 'odella_pricing_active_zone' ) ? odella_pricing_active_zone() : null;
+    if ( $zone && method_exists( $zone, 'get_id' ) ) {
+        $zid = strtolower( (string) $zone->get_id() );
+        if ( 'eurozone' === $zid || 'global' === $zid ) {
+            return $zid;
+        }
+    }
+    return 'georgia';
+}
+
+/**
+ * Load all configured sale rules from wp_options.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function odella_sale_rules_all(): array {
+    $raw = get_option( 'odella_sale_rules', array() );
+    if ( is_string( $raw ) ) {
+        $decoded = json_decode( $raw, true );
+        $raw     = is_array( $decoded ) ? $decoded : array();
+    }
+    return is_array( $raw ) ? array_values( $raw ) : array();
+}
+
+/**
+ * Active sale rules for the current zone and today's date (cached per request).
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function odella_sale_rules_active_for_zone(): array {
+    static $cache = array();
+    $zone_key = odella_sale_current_zone_key();
+    if ( isset( $cache[ $zone_key ] ) ) {
+        return $cache[ $zone_key ];
+    }
+    $today  = function_exists( 'current_time' ) ? current_time( 'Y-m-d' ) : gmdate( 'Y-m-d' );
+    $active = array();
+    foreach ( odella_sale_rules_all() as $rule ) {
+        if ( ! is_array( $rule ) || empty( $rule['enabled'] ) ) {
+            continue;
+        }
+        $pct = isset( $rule['percent'] ) ? (float) $rule['percent'] : 0.0;
+        if ( $pct <= 0.0 || $pct >= 100.0 ) {
+            continue;
+        }
+        $zones = isset( $rule['zones'] ) && is_array( $rule['zones'] ) ? $rule['zones'] : array();
+        if ( ! in_array( $zone_key, $zones, true ) ) {
+            continue;
+        }
+        $start = trim( (string) ( $rule['start_date'] ?? '' ) );
+        $end   = trim( (string) ( $rule['end_date'] ?? '' ) );
+        if ( '' !== $start && $today < $start ) {
+            continue;
+        }
+        if ( '' !== $end && $today > $end ) {
+            continue;
+        }
+        // Pre-expand category IDs (including child terms & Polylang translations) once per request
+        $cat_set = array();
+        if ( 'categories' === ( $rule['scope'] ?? '' ) && ! empty( $rule['category_ids'] ) && is_array( $rule['category_ids'] ) ) {
+            foreach ( $rule['category_ids'] as $cid ) {
+                $cid = (int) $cid;
+                if ( $cid <= 0 ) {
+                    continue;
+                }
+                $cat_set[ $cid ] = true;
+                $children = get_term_children( $cid, 'product_cat' );
+                if ( is_array( $children ) ) {
+                    foreach ( $children as $ch ) {
+                        $cat_set[ (int) $ch ] = true;
+                    }
+                }
+                if ( function_exists( 'pll_get_term_translations' ) ) {
+                    $trs = pll_get_term_translations( $cid );
+                    if ( is_array( $trs ) ) {
+                        foreach ( $trs as $tr_id ) {
+                            $tr_id = (int) $tr_id;
+                            if ( $tr_id > 0 ) {
+                                $cat_set[ $tr_id ] = true;
+                                $tr_ch = get_term_children( $tr_id, 'product_cat' );
+                                if ( is_array( $tr_ch ) ) {
+                                    foreach ( $tr_ch as $c2 ) {
+                                        $cat_set[ (int) $c2 ] = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        $prod_set = array();
+        if ( 'products' === ( $rule['scope'] ?? '' ) && ! empty( $rule['product_ids'] ) && is_array( $rule['product_ids'] ) ) {
+            foreach ( $rule['product_ids'] as $pid ) {
+                $pid = (int) $pid;
+                if ( $pid <= 0 ) {
+                    continue;
+                }
+                $prod_set[ $pid ] = true;
+                if ( function_exists( 'pll_get_post_translations' ) ) {
+                    $ptrs = pll_get_post_translations( $pid );
+                    if ( is_array( $ptrs ) ) {
+                        foreach ( $ptrs as $tpid ) {
+                            if ( (int) $tpid > 0 ) {
+                                $prod_set[ (int) $tpid ] = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        $rule['_cat_set']  = $cat_set;
+        $rule['_prod_set'] = $prod_set;
+        $active[]          = $rule;
+    }
+    $cache[ $zone_key ] = $active;
+    return $active;
+}
+
+function odella_sale_rules_hash_token(): string {
+    $rules = odella_sale_rules_active_for_zone();
+    if ( empty( $rules ) ) {
+        return 'nosale';
+    }
+    $parts = array( odella_sale_current_zone_key() );
+    foreach ( $rules as $r ) {
+        $parts[] = (string) ( $r['id'] ?? '' ) . ':' . (string) ( $r['percent'] ?? 0 ) . ':' . (string) ( $r['scope'] ?? '' );
+    }
+    return md5( implode( '|', $parts ) );
+}
+
+function odella_sale_should_apply_context(): bool {
+    if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+        // Never alter prices during our own spreadsheet REST pulls/pushes
+        $uri = (string) ( $_SERVER['REQUEST_URI'] ?? '' );
+        if ( str_contains( $uri, '/odella-sheet/v1/' ) ) {
+            return false;
+        }
+    }
+    if ( is_admin() && ! wp_doing_ajax() ) {
+        return false;
+    }
+    return ! empty( odella_sale_rules_active_for_zone() );
+}
+
+/**
+ * Highest matching automatic sale percentage (0 if none) for a product/variation.
+ */
+function odella_sale_best_percent_for_product( WC_Product $product, bool $has_manual_sale = false ): float {
+    static $memo = array();
+    $parent_id = $product->is_type( 'variation' ) ? (int) $product->get_parent_id() : (int) $product->get_id();
+    if ( $parent_id <= 0 ) {
+        return 0.0;
+    }
+    $zone_key = odella_sale_current_zone_key();
+    $mkey     = $zone_key . ':' . $parent_id . ':' . ( $has_manual_sale ? '1' : '0' );
+    if ( isset( $memo[ $mkey ] ) ) {
+        return $memo[ $mkey ];
+    }
+    $rules = odella_sale_rules_active_for_zone();
+    if ( empty( $rules ) ) {
+        $memo[ $mkey ] = 0.0;
+        return 0.0;
+    }
+    $term_ids = null;
+    $best     = 0.0;
+    foreach ( $rules as $rule ) {
+        if ( $has_manual_sale && ! empty( $rule['exclude_on_sale'] ) ) {
+            continue;
+        }
+        $scope = (string) ( $rule['scope'] ?? 'all' );
+        $match = false;
+        if ( 'all' === $scope ) {
+            $match = true;
+        } elseif ( 'products' === $scope ) {
+            $match = ! empty( $rule['_prod_set'][ $parent_id ] );
+        } elseif ( 'categories' === $scope ) {
+            if ( null === $term_ids ) {
+                $t = wp_get_post_terms( $parent_id, 'product_cat', array( 'fields' => 'ids' ) );
+                $term_ids = is_array( $t ) ? array_map( 'intval', $t ) : array();
+            }
+            foreach ( $term_ids as $tid ) {
+                if ( ! empty( $rule['_cat_set'][ $tid ] ) ) {
+                    $match = true;
+                    break;
+                }
+            }
+        }
+        if ( $match ) {
+            $pct = (float) ( $rule['percent'] ?? 0 );
+            if ( $pct > $best ) {
+                $best = $pct;
+            }
+        }
+    }
+    $memo[ $mkey ] = $best;
+    return $best;
+}
+
+function odella_sale_apply_price_filter( $price, $product ) {
+    static $in_filter = false;
+    if ( $in_filter || ! $product instanceof WC_Product || ! odella_sale_should_apply_context() ) {
+        return $price;
+    }
+    $in_filter = true;
+    try {
+        $reg_raw = $product->get_regular_price( 'view' );
+        if ( '' === (string) $reg_raw || ! is_numeric( $reg_raw ) || (float) $reg_raw <= 0 ) {
+            return $price;
+        }
+        $reg = (float) $reg_raw;
+        $has_manual = ( '' !== (string) $price && is_numeric( $price ) && (float) $price > 0 && (float) $price < $reg );
+        $pct = odella_sale_best_percent_for_product( $product, $has_manual );
+        if ( $pct <= 0.0 ) {
+            return $price;
+        }
+        $discounted = round( $reg * ( 1.0 - ( $pct / 100.0 ) ), 2 );
+        if ( $discounted <= 0 ) {
+            return $price;
+        }
+        if ( $has_manual && (float) $price < $discounted ) {
+            return $price;
+        }
+        return (string) $discounted;
+    } finally {
+        $in_filter = false;
+    }
+}
+
+function odella_sale_apply_variation_price_filter( $price, $variation, $product ) {
+    if ( ! $variation instanceof WC_Product ) {
+        return $price;
+    }
+    return odella_sale_apply_price_filter( $price, $variation );
+}
+
+function odella_sale_apply_is_on_sale( $on_sale, $product ) {
+    if ( $on_sale || ! $product instanceof WC_Product || ! odella_sale_should_apply_context() ) {
+        return $on_sale;
+    }
+    $pct = odella_sale_best_percent_for_product( $product, false );
+    if ( $pct > 0.0 ) {
+        return true;
+    }
+    return $on_sale;
 }
 
 if ( function_exists( 'add_filter' ) ) {
@@ -1033,7 +1289,7 @@ foreach (
         'woocommerce_product_variation_get_sale_price',
     ) as $odella_price_hook
 ) {
-    add_filter( $odella_price_hook, 'odella_pricing_round_foreign_price', PHP_INT_MAX, 2 );
+    add_filter( $odella_price_hook, 'odella_pricing_round_foreign_price', PHP_INT_MAX - 10, 2 );
 }
 foreach (
     array(
@@ -1042,8 +1298,27 @@ foreach (
         'woocommerce_variation_prices_sale_price',
     ) as $odella_price_hook
 ) {
-    add_filter( $odella_price_hook, 'odella_pricing_round_variation_prices', PHP_INT_MAX, 3 );
+    add_filter( $odella_price_hook, 'odella_pricing_round_variation_prices', PHP_INT_MAX - 10, 3 );
 }
+foreach (
+    array(
+        'woocommerce_product_get_price',
+        'woocommerce_product_get_sale_price',
+        'woocommerce_product_variation_get_price',
+        'woocommerce_product_variation_get_sale_price',
+    ) as $odella_sale_hook
+) {
+    add_filter( $odella_sale_hook, 'odella_sale_apply_price_filter', PHP_INT_MAX - 5, 2 );
+}
+foreach (
+    array(
+        'woocommerce_variation_prices_price',
+        'woocommerce_variation_prices_sale_price',
+    ) as $odella_sale_hook
+) {
+    add_filter( $odella_sale_hook, 'odella_sale_apply_variation_price_filter', PHP_INT_MAX - 5, 3 );
+}
+add_filter( 'woocommerce_product_is_on_sale', 'odella_sale_apply_is_on_sale', PHP_INT_MAX - 5, 2 );
 add_filter( 'woocommerce_get_variation_prices_hash', 'odella_pricing_variation_prices_hash', 10, 3 );
 add_filter( 'woocommerce_get_price_including_tax', 'odella_pricing_round_including_tax', PHP_INT_MAX, 3 );
 }

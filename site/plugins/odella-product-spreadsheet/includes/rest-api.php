@@ -77,6 +77,19 @@ function ops_register_rest_routes(): void
         'callback' => 'ops_rest_rename_web_images',
         'permission_callback' => $perm,
     ]);
+
+    register_rest_route($ns, '/sale-rules', [
+        [
+            'methods' => 'GET',
+            'callback' => 'ops_rest_get_sale_rules',
+            'permission_callback' => $perm,
+        ],
+        [
+            'methods' => 'POST',
+            'callback' => 'ops_rest_save_sale_rules',
+            'permission_callback' => $perm,
+        ],
+    ]);
 }
 
 /**
@@ -998,5 +1011,128 @@ function ops_rest_rename_web_images(WP_REST_Request $req): WP_REST_Response
         'unchanged' => $unchanged,
         'errors' => $errors,
         'results' => $results,
+    ], 200);
+}
+
+/**
+ * List configured Zone-Aware Automatic Sale Rules + Georgian categories for the desktop Sales Maker.
+ */
+function ops_rest_get_sale_rules(WP_REST_Request $req): WP_REST_Response
+{
+    $rules = function_exists('odella_sale_rules_all') ? odella_sale_rules_all() : get_option('odella_sale_rules', []);
+    if (!is_array($rules)) {
+        $rules = [];
+    }
+    return new WP_REST_Response([
+        'ok' => true,
+        'rules' => array_values($rules),
+        'categories' => ops_rest_category_tree(),
+        'today' => current_time('Y-m-d'),
+    ], 200);
+}
+
+/**
+ * Create, update, toggle, or delete Zone-Aware Automatic Sale Rules and flush WooCommerce/LiteSpeed caches.
+ */
+function ops_rest_save_sale_rules(WP_REST_Request $req): WP_REST_Response
+{
+    $body = $req->get_json_params();
+    $action = strtolower(trim((string) ($body['action'] ?? 'save')));
+    $rules = function_exists('odella_sale_rules_all') ? odella_sale_rules_all() : get_option('odella_sale_rules', []);
+    if (!is_array($rules)) {
+        $rules = [];
+    }
+
+    if ($action === 'delete') {
+        $id = trim((string) ($body['id'] ?? ''));
+        $rules = array_values(array_filter($rules, static fn ($r): bool => is_array($r) && (string) ($r['id'] ?? '') !== $id));
+    } elseif ($action === 'toggle') {
+        $id = trim((string) ($body['id'] ?? ''));
+        $enabled = !empty($body['enabled']);
+        foreach ($rules as &$r) {
+            if (is_array($r) && (string) ($r['id'] ?? '') === $id) {
+                $r['enabled'] = $enabled;
+            }
+        }
+        unset($r);
+    } else {
+        $in = is_array($body['rule'] ?? null) ? $body['rule'] : $body;
+        $name = trim((string) ($in['name'] ?? ''));
+        $pct = round((float) ($in['percent'] ?? 0), 2);
+        $scope = strtolower(trim((string) ($in['scope'] ?? 'all')));
+        if (!in_array($scope, ['all', 'categories', 'products'], true)) {
+            $scope = 'all';
+        }
+        $zones_raw = is_array($in['zones'] ?? null) ? $in['zones'] : [];
+        $zones = array_values(array_intersect(['georgia', 'eurozone', 'global'], array_map('strtolower', array_map('strval', $zones_raw))));
+        if ($name === '') {
+            return new WP_REST_Response(['ok' => false, 'error' => 'Please enter a sale name.'], 400);
+        }
+        if ($pct <= 0 || $pct >= 100) {
+            return new WP_REST_Response(['ok' => false, 'error' => 'Discount percentage must be between 1% and 99%.'], 400);
+        }
+        if (empty($zones)) {
+            return new WP_REST_Response(['ok' => false, 'error' => 'Select at least one zone (Georgia, Eurozone, or Global).'], 400);
+        }
+        $cat_ids = array_values(array_unique(array_filter(array_map('intval', is_array($in['category_ids'] ?? null) ? $in['category_ids'] : []))));
+        $prod_ids = array_values(array_unique(array_filter(array_map('intval', is_array($in['product_ids'] ?? null) ? $in['product_ids'] : []))));
+        if ($scope === 'categories' && empty($cat_ids)) {
+            return new WP_REST_Response(['ok' => false, 'error' => 'Select at least one category for a Category-wide sale.'], 400);
+        }
+        if ($scope === 'products' && empty($prod_ids)) {
+            return new WP_REST_Response(['ok' => false, 'error' => 'Select at least one product (with a WooCommerce ID) for a Selection sale.'], 400);
+        }
+        $start_date = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string) ($in['start_date'] ?? ''))) ? trim((string) $in['start_date']) : '';
+        $end_date = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string) ($in['end_date'] ?? ''))) ? trim((string) $in['end_date']) : '';
+        $id = trim((string) ($in['id'] ?? ''));
+        if ($id === '') {
+            $id = 'sale_' . time() . '_' . wp_generate_password(4, false, false);
+        }
+        $clean_rule = [
+            'id' => $id,
+            'name' => $name,
+            'enabled' => !isset($in['enabled']) || !empty($in['enabled']),
+            'percent' => $pct,
+            'scope' => $scope,
+            'category_ids' => $scope === 'categories' ? $cat_ids : [],
+            'category_labels' => is_array($in['category_labels'] ?? null) ? array_values(array_map('strval', $in['category_labels'])) : [],
+            'product_ids' => $scope === 'products' ? $prod_ids : [],
+            'product_skus' => is_array($in['product_skus'] ?? null) ? array_values(array_map('strval', $in['product_skus'])) : [],
+            'zones' => $zones,
+            'exclude_on_sale' => !empty($in['exclude_on_sale']),
+            'start_date' => $start_date,
+            'end_date' => $end_date,
+            'updated_at' => current_time('Y-m-d H:i'),
+        ];
+        $replaced = false;
+        foreach ($rules as &$r) {
+            if (is_array($r) && (string) ($r['id'] ?? '') === $id) {
+                $r = $clean_rule;
+                $replaced = true;
+                break;
+            }
+        }
+        unset($r);
+        if (!$replaced) {
+            array_unshift($rules, $clean_rule);
+        }
+    }
+
+    update_option('odella_sale_rules', $rules, false);
+
+    // Clear WooCommerce product price transients & LiteSpeed cache so changes reflect immediately
+    if (class_exists('WC_Cache_Helper')) {
+        WC_Cache_Helper::get_transient_version('product', true);
+    }
+    if (function_exists('wc_delete_product_transients')) {
+        wc_delete_product_transients();
+    }
+    wp_cache_flush();
+    do_action('litespeed_purge_all');
+
+    return new WP_REST_Response([
+        'ok' => true,
+        'rules' => array_values($rules),
+        'today' => current_time('Y-m-d'),
     ], 200);
 }

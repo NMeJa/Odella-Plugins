@@ -30,7 +30,7 @@ from typing import Any
 
 from xlsx_io import read_xlsx, write_xlsx
 
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.3.2"
 DEFAULT_UPDATE_REPO = "NMeJa/odella-sheet-editor-releases"
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
@@ -2466,6 +2466,15 @@ class EditorHandler(BaseHTTPRequestHandler):
             if path == "/api/wp/rename-web-images":
                 items = body.get("items") or []
                 res = wp_rest_request("POST", "rename-web-images", {"items": items}, timeout=180)
+                self._send_json(res)
+                return
+
+            if path == "/api/wp/sale-rules":
+                method_override = str(body.get("_method") or "POST").upper()
+                if method_override == "GET":
+                    res = wp_rest_request("GET", "sale-rules", timeout=60)
+                else:
+                    res = wp_rest_request("POST", "sale-rules", body, timeout=60)
                 self._send_json(res)
                 return
 

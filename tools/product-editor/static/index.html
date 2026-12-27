@@ -48,6 +48,7 @@
       <div class="bar-cluster">
         <button id="btnAddRow" class="btn btn-sm btn-primary-soft" data-i18n="add_product">+ Add</button>
         <button id="btnNewCategory" class="btn btn-sm btn-ghost" title="Create a new category (Georgian + English) on odella.ge">+ Category</button>
+        <button id="btnSalesMaker" class="btn btn-sm btn-accent" title="Create &amp; manage automatic percentage sales on odella.ge (Georgia / Eurozone / Global)">🏷 Sales Maker</button>
       </div>
       <span class="bar-sep"></span>
       <div class="bar-cluster">
@@ -70,6 +71,7 @@
       <span class="bar-sep"></span>
       <div class="bar-cluster topbar-tools-cluster" id="topbarToolsGroup">
         <button id="btnTranslate" class="btn btn-sm btn-secondary tool-overflow-item" data-i18n="translate" title="Auto-translate Georgian to English with Gemini">✨ Translate</button>
+        <button id="btnCopyGelCurrencies" class="btn btn-sm btn-secondary tool-overflow-item" title="Copy GEL price into empty EUR &amp; USD price cells (1:1)">💱 GEL → EUR/USD</button>
         <button id="btnAutoMatch" class="btn btn-sm btn-secondary tool-overflow-item" data-i18n="auto_match" title="Match local images by SKU">Match Images</button>
         <button id="btnCleanVars" class="btn btn-sm btn-secondary tool-overflow-item" title="Remove duplicate or empty variations (keeps the row with valid attribute and price)">Clean Variations</button>
         <button id="btnFixZip" class="btn btn-sm btn-accent tool-overflow-item" data-i18n="fix_zip">Fix Naming &amp; Zip</button>
@@ -91,6 +93,7 @@
       <select id="warnTypeSelect" class="select select-sm" title="Filter warnings by column/type (live counts)">
         <option value="">All Big Warnings</option>
         <option value="missing_price">Price: Missing GEL</option>
+        <option value="missing_eur_usd">Price: Empty USD / EUR</option>
         <option value="missing_featured">Featured Image: Missing</option>
         <option value="bad_vars">Variations: Duplicates / Empty Price</option>
         <option value="draft">Status: In Draft / Empty</option>
@@ -103,6 +106,7 @@
         <option value="incomplete_vars">Info — Variations: Fewer Combos</option>
         <option value="missing_hover">Info — Hover Image: Missing</option>
         <option value="eur_usd_auto">Info — EUR / USD: Auto NBG Rate</option>
+        <option value="eur_usd_diff">Info — GEL, USD, EUR are different</option>
         <option value="shared_images">Info — Shared Images</option>
       </select>
       <button class="chip" data-filter="ratio" title="Products with images outside 2:3 (±5%) or smaller than 600x900">Bad Ratio (<span id="countRatio">0</span>)</button>
@@ -130,6 +134,7 @@
       <span class="rich-sep"></span>
       <input id="bulkPricePct" type="number" step="1" class="input input-sm" style="width:86px;" placeholder="Price ±%">
       <button id="btnBulkPrice" class="btn btn-sm btn-secondary">Adjust GEL</button>
+      <button id="btnBulkCopyGelCurrencies" class="btn btn-sm btn-secondary" title="Fill empty EUR &amp; USD cells on selected rows with their GEL price">💱 GEL → EUR/USD</button>
       <span class="rich-sep"></span>
       <input id="bulkSaleVal" type="text" class="input input-sm" style="width:112px;" placeholder="Sale: 20% or 30" title="Type xx% for percentage off, or plain xx for GEL units off">
       <button id="btnBulkSaleApply" class="btn btn-sm btn-secondary" title="Apply % or GEL-off sale to selected simple products and variations of selected variable products">Apply Sale</button>
@@ -141,6 +146,7 @@
       <button id="btnBulkFb" class="btn btn-sm btn-secondary">Tag Local Imgs</button>
       <span class="rich-sep"></span>
       <button id="btnBulkTranslate" class="btn btn-sm btn-accent">✨ Translate</button>
+      <button id="btnBulkSaleRule" class="btn btn-sm btn-accent" title="Create an automatic zone-specific percentage sale rule on odella.ge for the selected rows">🏷 Sale Rule</button>
       <button id="btnBulkRenameWeb" class="btn btn-sm btn-secondary" title="Rename web images on odella.ge for selected rows">🌐 Rename Web Imgs</button>
       <button id="btnBulkCleanVars" class="btn btn-sm btn-warn" title="Remove empty or duplicate variations for the selected products">Clean Variations</button>
       <button id="btnBulkDelete" class="btn btn-sm btn-danger-soft">🗑 Delete</button>
@@ -1199,6 +1205,107 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-primary" data-close="purgeModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WooCommerce Zone-Aware Sales Maker Modal -->
+  <div id="salesMakerModal" class="modal-backdrop hidden">
+    <div class="modal modal-lg" style="max-width:860px;">
+      <div class="modal-header">
+        <div>
+          <h3>🏷 WooCommerce Sales Maker (Georgia / Eurozone / Global)</h3>
+          <div class="muted-sm">Create automatic catalog, category, or selection percentage sales on <b>odella.ge</b> without modifying base prices in your spreadsheet.</div>
+        </div>
+        <button class="icon-btn" data-close="salesMakerModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="insp-group" style="padding:10px 12px;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h4 id="saleFormHeading" style="margin:0;">Create New Sale Rule</h4>
+            <button type="button" id="btnSaleFormReset" class="btn btn-sm btn-ghost hidden">Cancel Edit</button>
+          </div>
+          <div class="insp-grid-2" style="gap:10px;">
+            <div class="insp-field">
+              <label for="saleRuleName">Sale Name *</label>
+              <input id="saleRuleName" type="text" class="input input-sm" placeholder="e.g. Winter Scarves 20% Off">
+            </div>
+            <div class="insp-field">
+              <label for="saleRulePercent">Discount Percentage (%) *</label>
+              <input id="saleRulePercent" type="number" min="1" max="95" step="1" class="input input-sm" placeholder="e.g. 20">
+            </div>
+          </div>
+
+          <div class="insp-field" style="margin-top:8px;">
+            <label>Apply to Pricing Zone(s) *</label>
+            <div class="row-gap" style="gap:14px;margin-top:4px;">
+              <label class="checkbox-row"><input type="checkbox" id="chkSaleZoneGe" checked><span>🇬🇪 Georgia (GEL)</span></label>
+              <label class="checkbox-row"><input type="checkbox" id="chkSaleZoneEu" checked><span>🇪🇺 Eurozone (EUR)</span></label>
+              <label class="checkbox-row"><input type="checkbox" id="chkSaleZoneGl" checked><span>🌍 Global (USD)</span></label>
+            </div>
+          </div>
+
+          <div class="insp-field" style="margin-top:8px;">
+            <label>Applies To (Scope) *</label>
+            <div class="row-gap" style="gap:14px;margin-top:4px;">
+              <label class="checkbox-row"><input type="radio" name="saleScope" id="saleScopeAll" value="all" checked><span>Whole Catalog</span></label>
+              <label class="checkbox-row"><input type="radio" name="saleScope" id="saleScopeCats" value="categories"><span>Specific Categories</span></label>
+              <label class="checkbox-row"><input type="radio" name="saleScope" id="saleScopeProds" value="products"><span>Selected Products (<span id="saleSelProdCount">0</span>)</span></label>
+            </div>
+          </div>
+
+          <div id="saleCatsWrap" class="hidden" style="margin-top:8px;">
+            <input id="saleCatSearch" type="search" class="input input-sm" placeholder="Filter categories..." style="margin-bottom:6px;">
+            <div id="saleCatList" class="pull-col-grid" style="max-height:150px;"></div>
+          </div>
+
+          <div id="saleProdsWrap" class="hidden" style="margin-top:8px;">
+            <div id="saleProdsSummary" class="muted-sm" style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--cell-bg);"></div>
+          </div>
+
+          <div class="insp-grid-2" style="gap:10px;margin-top:8px;">
+            <div class="insp-field">
+              <label for="saleStartDate">Start Date (optional)</label>
+              <input id="saleStartDate" type="date" class="input input-sm">
+            </div>
+            <div class="insp-field">
+              <label for="saleEndDate">End Date (optional)</label>
+              <input id="saleEndDate" type="date" class="input input-sm">
+            </div>
+          </div>
+
+          <div class="row-gap" style="justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;">
+            <label class="checkbox-row" style="margin:0;">
+              <input type="checkbox" id="chkSaleExcludeOnSale">
+              <span>Skip products that already have a manual sale price</span>
+            </label>
+            <button type="button" id="btnSaveSaleRule" class="btn btn-sm btn-primary">Save &amp; Activate Sale on odella.ge</button>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <h4 style="margin:0;">Active &amp; Saved Sale Rules on odella.ge (<span id="saleRulesCount">0</span>)</h4>
+          <button type="button" id="btnRefreshSaleRules" class="btn btn-sm btn-ghost">↻ Refresh</button>
+        </div>
+        <div class="var-table-wrap" style="max-height:220px;">
+          <table class="var-table">
+            <thead>
+              <tr>
+                <th style="width:58px;">Active</th>
+                <th>Sale Name</th>
+                <th style="width:68px;">Off</th>
+                <th>Scope</th>
+                <th style="width:155px;">Zones</th>
+                <th style="width:140px;">Schedule</th>
+                <th style="width:110px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="saleRulesBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close="salesMakerModal">Close</button>
       </div>
     </div>
   </div>

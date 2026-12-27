@@ -552,7 +552,9 @@
     const warningsByRow = new Map();
     const warnBuckets = {
       missing_price: new Set(),
+      missing_eur_usd: new Set(),
       eur_usd_auto: new Set(),
+      eur_usd_diff: new Set(),
       missing_featured: new Set(),
       draft: new Set(),
       bad_vars: new Set(),        // BIG warning: duplicates, missing attrs, missing variation prices, or 0 variations
@@ -584,7 +586,9 @@
     const saleC = colIdx("Sale price (GEL)");
     const discC = colIdx("Sale Discount");
     const eurRegC = colIdx("EUR regular price");
+    const eurSaleC = colIdx("EUR sale price");
     const usdRegC = colIdx("USD regular price");
+    const usdSaleC = colIdx("USD sale price");
     const featC = colIdx("Featured image");
     const hovC = colIdx("Hover image");
     const galC = colIdx("Gallery images");
@@ -775,9 +779,33 @@
         }
         const eurVal = eurRegC >= 0 ? (row[eurRegC] || "").trim() : "";
         const usdVal = usdRegC >= 0 ? (row[usdRegC] || "").trim() : "";
-        if (!eurVal || !usdVal) {
-          // Track in eur_usd_auto bucket (non-intrusive cell placeholder already shows Auto price)
+        const eurSaleVal = eurSaleC >= 0 ? (row[eurSaleC] || "").trim() : "";
+        const usdSaleVal = usdSaleC >= 0 ? (row[usdSaleC] || "").trim() : "";
+        if ((eurRegC >= 0 && !eurVal) || (usdRegC >= 0 && !usdVal)) {
+          // Track in eur_usd_auto info bucket AND actionable missing_eur_usd warning (auto-convert does not count as entered)
           warnBuckets.eur_usd_auto.add(r);
+          if (eurRegC >= 0 && !eurVal) {
+            addWarn(r, eurRegC, "missing_eur_usd", "EUR price is empty (not manually entered).");
+          }
+          if (usdRegC >= 0 && !usdVal) {
+            addWarn(r, usdRegC, "missing_eur_usd", "USD price is empty (not manually entered).");
+          }
+        }
+        // Info: GEL, USD, EUR are different (when EUR or USD has a manually entered value != GEL)
+        const parsePriceNum = (s) => {
+          const n = Number(String(s || "").replace(",", "."));
+          return String(s || "").trim() !== "" && !isNaN(n) ? n : null;
+        };
+        const regN = parsePriceNum(reg);
+        const eurN = parsePriceNum(eurVal);
+        const usdN = parsePriceNum(usdVal);
+        const saleN = parsePriceNum(sale);
+        const eurSaleN = parsePriceNum(eurSaleVal);
+        const usdSaleN = parsePriceNum(usdSaleVal);
+        const regDiff = regN !== null && ((eurN !== null && Math.abs(eurN - regN) > 0.001) || (usdN !== null && Math.abs(usdN - regN) > 0.001));
+        const saleDiff = saleN !== null && ((eurSaleN !== null && Math.abs(eurSaleN - saleN) > 0.001) || (usdSaleN !== null && Math.abs(usdSaleN - saleN) > 0.001));
+        if (regDiff || saleDiff) {
+          warnBuckets.eur_usd_diff.add(r);
         }
       }
 
@@ -874,6 +902,7 @@
       const labelMap = {
         "": `All Big Warnings (${totalWarnRows})`,
         missing_price: `Price: Missing GEL (${warnBuckets.missing_price.size})`,
+        missing_eur_usd: `Price: Empty USD / EUR (${warnBuckets.missing_eur_usd.size})`,
         missing_featured: `Featured Image: Missing (${warnBuckets.missing_featured.size})`,
         bad_vars: `Variations: Duplicates / Empty Price (${warnBuckets.bad_vars.size})`,
         draft: `Status: In Draft / Empty (${warnBuckets.draft.size})`,
@@ -886,6 +915,7 @@
         incomplete_vars: `Info — Variations: Fewer Combos (${warnBuckets.incomplete_vars.size})`,
         missing_hover: `Info — Hover Image: Missing (${warnBuckets.missing_hover.size})`,
         eur_usd_auto: `Info — EUR / USD: Auto NBG Rate (${warnBuckets.eur_usd_auto.size})`,
+        eur_usd_diff: `Info — GEL, USD, EUR are different (${warnBuckets.eur_usd_diff.size})`,
         shared_images: `Info — Shared Images (${warnBuckets.shared_images.size} rows · ${sharedGroups.length} imgs)`,
       };
       Array.from(wsel.options).forEach((opt) => {
@@ -1273,7 +1303,9 @@
         missing_featured: ["featured image"],
         missing_hover: ["hover image"],
         missing_price: ["regular price (gel)"],
+        missing_eur_usd: ["regular price (gel)", "eur regular price", "usd regular price"],
         eur_usd_auto: ["regular price (gel)", "eur regular price", "usd regular price"],
+        eur_usd_diff: ["regular price (gel)", "eur regular price", "usd regular price"],
         bad_vars: ["product type", "attributes"],
         incomplete_vars: ["product type", "attributes"],
         draft: ["status"],
@@ -4560,6 +4592,7 @@
     runValidation();
     const defs = [
       { key: "missing_price", title: "Missing GEL Price", desc: "Simple products without GEL price (or variable products with no priced variations) are hidden / kept as Draft on odella.ge." },
+      { key: "missing_eur_usd", title: "Empty USD / EUR Price Fields", desc: "EUR or USD price cell has no entered value (auto-convert placeholders do not count as entered values). Use 💱 GEL → EUR/USD to copy GEL prices." },
       { key: "missing_featured", title: "Missing Featured Image", desc: "Published products without a Featured image are automatically hidden from the catalog." },
       { key: "draft", title: "In Draft Status", desc: "Products set to Draft (or empty status) will not be visible to customers until published." },
       { key: "bad_vars", title: "Variations: Duplicates / Empty Prices", desc: "Big warning — duplicate SKUs/attributes, missing attributes, unpriced variations, or 0 variations. Use Clean Variations to fix." },
@@ -4572,6 +4605,7 @@
       { key: "incomplete_vars", title: "Variations: Fewer Than Attribute Combos", desc: "Minor info — product has fewer variations than its full attribute combinations (often intentional, e.g. only 2 sizes).", info: true },
       { key: "missing_hover", title: "Missing Hover Image", desc: "Product card won't swap to a second photo on mouse hover.", info: true },
       { key: "eur_usd_auto", title: "Using Default Auto EUR / USD Rate", desc: "EUR or USD cell is blank — odella-pricing.php will auto-calculate from GEL (NBG + 1%, rounded up to 9). Type a number only to manually override.", info: true },
+      { key: "eur_usd_diff", title: "GEL, USD, EUR Are Different", desc: "Minor info — rows where manually entered EUR or USD prices differ from the GEL price.", info: true },
       { key: "shared_images", title: "Shared / Same Images (Grouped)", desc: `Minor info — ${(state.sharedImageGroups || []).length} image(s) used by 2 or more products (Featured, Hover, or Gallery). Click to view rows grouped by image.`, info: true },
     ];
     const wrap = $("warnSummaryCards");
@@ -8622,6 +8656,393 @@
         renderGrid();
       }
     });
+    function copyGelToEurUsd(rowIndices = null, askConfirm = false) {
+      const regC = colIdx("Regular price (GEL)");
+      const saleC = colIdx("Sale price (GEL)");
+      const eurRegC = colIdx("EUR regular price");
+      const eurSaleC = colIdx("EUR sale price");
+      const usdRegC = colIdx("USD regular price");
+      const usdSaleC = colIdx("USD sale price");
+      if (regC < 0 || (eurRegC < 0 && usdRegC < 0)) {
+        toast("This sheet does not have GEL / EUR / USD price columns.", true);
+        return;
+      }
+      const indices = Array.isArray(rowIndices)
+        ? rowIndices
+        : state.products.map((r, i) => (isRowEmpty(r) ? -1 : i)).filter((i) => i >= 0);
+
+      // Count how many empty EUR/USD cells will be filled first
+      let cellsToFill = 0;
+      const rowsToTouch = new Set();
+      indices.forEach((rIdx) => {
+        const row = state.products[rIdx];
+        if (!row || isRowEmpty(row)) return;
+        const reg = String(row[regC] || "").trim();
+        const sale = saleC >= 0 ? String(row[saleC] || "").trim() : "";
+        if (reg) {
+          if (eurRegC >= 0 && !String(row[eurRegC] || "").trim()) { cellsToFill++; rowsToTouch.add(rIdx); }
+          if (usdRegC >= 0 && !String(row[usdRegC] || "").trim()) { cellsToFill++; rowsToTouch.add(rIdx); }
+        }
+        if (sale && sale.toLowerCase() !== "(clear)") {
+          if (eurSaleC >= 0 && !String(row[eurSaleC] || "").trim()) { cellsToFill++; rowsToTouch.add(rIdx); }
+          if (usdSaleC >= 0 && !String(row[usdSaleC] || "").trim()) { cellsToFill++; rowsToTouch.add(rIdx); }
+        }
+      });
+
+      if (cellsToFill === 0) {
+        toast("No empty EUR / USD price cells to fill (existing values are kept).");
+        return;
+      }
+      if (askConfirm) {
+        const ok = confirm(
+          `Copy GEL price 1:1 into ${cellsToFill} empty EUR / USD cell(s) across ${rowsToTouch.size} product(s)?\n\n(Existing manually entered EUR / USD prices will NOT be overwritten.)`
+        );
+        if (!ok) return;
+      }
+
+      pushUndo();
+      indices.forEach((rIdx) => {
+        const row = state.products[rIdx];
+        if (!row || isRowEmpty(row)) return;
+        const reg = String(row[regC] || "").trim();
+        const sale = saleC >= 0 ? String(row[saleC] || "").trim() : "";
+        if (reg) {
+          if (eurRegC >= 0 && !String(row[eurRegC] || "").trim()) row[eurRegC] = reg;
+          if (usdRegC >= 0 && !String(row[usdRegC] || "").trim()) row[usdRegC] = reg;
+        }
+        if (sale && sale.toLowerCase() !== "(clear)") {
+          if (eurSaleC >= 0 && !String(row[eurSaleC] || "").trim()) row[eurSaleC] = sale;
+          if (usdSaleC >= 0 && !String(row[usdSaleC] || "").trim()) row[usdSaleC] = sale;
+        }
+      });
+      setDirty(true);
+      renderGrid(true);
+      toast(`Copied GEL → EUR & USD in ${cellsToFill} empty cell(s) across ${rowsToTouch.size} row(s).`);
+    }
+
+    $("btnCopyGelCurrencies")?.addEventListener("click", () => {
+      const sel = getSelectedRealRowIndices();
+      if (sel.length > 0) {
+        copyGelToEurUsd(sel, true);
+      } else {
+        copyGelToEurUsd(null, true);
+      }
+    });
+    $("btnBulkCopyGelCurrencies")?.addEventListener("click", () => {
+      const rows = getSelectedRealRowIndices();
+      if (!rows.length) {
+        toast("Select at least one row first.", true);
+        return;
+      }
+      copyGelToEurUsd(rows, false);
+    });
+
+    // ---------- WooCommerce Zone-Aware Sales Maker ----------
+    const saleMakerState = {
+      rules: [],
+      categories: [],
+      editingId: "",
+      selectedCatIds: new Set(),
+      selectedProducts: [], // [{ id, sku, name }]
+    };
+
+    function collectSelectedProductsForSale() {
+      const idC = colIdx("ID");
+      const skuC = colIdx("SKU");
+      const nameC = colIdx("Name");
+      const rows = getSelectedRealRowIndices();
+      const out = [];
+      const seen = new Set();
+      rows.forEach((rIdx) => {
+        const row = state.products[rIdx];
+        if (!row) return;
+        const pid = idC >= 0 ? parseInt(String(row[idC] || "").trim(), 10) : 0;
+        if (!pid || seen.has(pid)) return;
+        seen.add(pid);
+        out.push({
+          id: pid,
+          sku: skuC >= 0 ? String(row[skuC] || "").trim() : "",
+          name: nameC >= 0 ? String(row[nameC] || "").trim() : "",
+        });
+      });
+      return out;
+    }
+
+    function updateSaleScopeVisibility() {
+      const scope = $("saleScopeCats").checked ? "categories" : $("saleScopeProds").checked ? "products" : "all";
+      $("saleCatsWrap").classList.toggle("hidden", scope !== "categories");
+      $("saleProdsWrap").classList.toggle("hidden", scope !== "products");
+      $("saleSelProdCount").textContent = String(saleMakerState.selectedProducts.length);
+      if (scope === "products") {
+        const box = $("saleProdsSummary");
+        if (!saleMakerState.selectedProducts.length) {
+          box.innerHTML = `<span style="color:var(--warn);">No published products with a WooCommerce ID are selected. Check rows in the grid first (new unpushed rows without an ID cannot be targeted yet).</span>`;
+        } else {
+          const preview = saleMakerState.selectedProducts
+            .slice(0, 12)
+            .map((p) => `<span class="tpl-badge">${esc(p.sku || "#" + p.id)}</span>`)
+            .join(" ");
+          const extra = saleMakerState.selectedProducts.length > 12 ? ` <span class="muted-sm">+${saleMakerState.selectedProducts.length - 12} more</span>` : "";
+          box.innerHTML = `<div><b>${saleMakerState.selectedProducts.length} product(s)</b> targeted:</div><div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${preview}${extra}</div>`;
+        }
+      }
+    }
+
+    function renderSaleCategoryCheckboxes() {
+      const wrap = $("saleCatList");
+      if (!wrap) return;
+      const q = ($("saleCatSearch")?.value || "").trim().toLowerCase();
+      wrap.innerHTML = "";
+      const cats = (saleMakerState.categories || []).filter(
+        (c) => !q || String(c.ka_path || "").toLowerCase().includes(q) || String(c.en_path || "").toLowerCase().includes(q)
+      );
+      if (!cats.length) {
+        wrap.innerHTML = `<div class="muted-sm" style="grid-column:1/-1;padding:6px;">No matching categories.</div>`;
+        return;
+      }
+      cats.forEach((c) => {
+        const cid = Number(c.id);
+        const lbl = document.createElement("label");
+        lbl.className = "checkbox-row";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = saleMakerState.selectedCatIds.has(cid);
+        cb.addEventListener("change", () => {
+          if (cb.checked) saleMakerState.selectedCatIds.add(cid);
+          else saleMakerState.selectedCatIds.delete(cid);
+        });
+        const sp = document.createElement("span");
+        sp.textContent = c.en_path ? `${c.ka_path} (${c.en_path})` : c.ka_path;
+        lbl.appendChild(cb);
+        lbl.appendChild(sp);
+        wrap.appendChild(lbl);
+      });
+    }
+
+    function resetSaleRuleForm(defaultScope = "all") {
+      saleMakerState.editingId = "";
+      saleMakerState.selectedCatIds.clear();
+      $("saleFormHeading").textContent = "Create New Sale Rule";
+      $("btnSaleFormReset").classList.add("hidden");
+      $("btnSaveSaleRule").textContent = "Save & Activate Sale on odella.ge";
+      $("saleRuleName").value = "";
+      $("saleRulePercent").value = "";
+      $("chkSaleZoneGe").checked = true;
+      $("chkSaleZoneEu").checked = true;
+      $("chkSaleZoneGl").checked = true;
+      $("chkSaleExcludeOnSale").checked = false;
+      $("saleStartDate").value = "";
+      $("saleEndDate").value = "";
+      $("saleScopeAll").checked = defaultScope === "all";
+      $("saleScopeCats").checked = defaultScope === "categories";
+      $("saleScopeProds").checked = defaultScope === "products";
+      if ($("saleCatSearch")) $("saleCatSearch").value = "";
+      renderSaleCategoryCheckboxes();
+      updateSaleScopeVisibility();
+    }
+
+    function renderSaleRulesTable() {
+      const body = $("saleRulesBody");
+      if (!body) return;
+      $("saleRulesCount").textContent = String(saleMakerState.rules.length);
+      body.innerHTML = "";
+      if (!saleMakerState.rules.length) {
+        body.innerHTML = `<tr><td colspan="7" class="muted-sm" style="text-align:center;padding:16px;">No active sale rules yet. Create one above!</td></tr>`;
+        return;
+      }
+      const zoneLabels = { georgia: "🇬🇪 GE", eurozone: "🇪🇺 EU", global: "🌍 Global" };
+      saleMakerState.rules.forEach((r) => {
+        const tr = document.createElement("tr");
+
+        const tdOn = document.createElement("td");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = !!r.enabled;
+        cb.title = r.enabled ? "Click to pause this sale" : "Click to activate this sale";
+        cb.addEventListener("change", async () => {
+          cb.disabled = true;
+          const res = await apiPost("/api/wp/sale-rules", { action: "toggle", id: r.id, enabled: cb.checked });
+          cb.disabled = false;
+          if (!res.ok) {
+            cb.checked = !cb.checked;
+            toast(res.error || "Failed to toggle sale rule.", true);
+            return;
+          }
+          saleMakerState.rules = res.rules || [];
+          renderSaleRulesTable();
+          toast(cb.checked ? `Activated "${r.name}" on odella.ge.` : `Paused "${r.name}" on odella.ge.`);
+        });
+        tdOn.appendChild(cb);
+        tr.appendChild(tdOn);
+
+        const tdName = document.createElement("td");
+        tdName.innerHTML = `<div style="font-weight:600;">${esc(r.name)}</div>${r.exclude_on_sale ? `<div class="muted-sm" style="font-size:10.5px;">Skips existing sale items</div>` : ""}`;
+        tr.appendChild(tdName);
+
+        const tdPct = document.createElement("td");
+        tdPct.innerHTML = `<span class="tpl-badge price">-${esc(String(r.percent))}%</span>`;
+        tr.appendChild(tdPct);
+
+        const tdScope = document.createElement("td");
+        if (r.scope === "all") {
+          tdScope.textContent = "Whole Catalog";
+        } else if (r.scope === "categories") {
+          const n = (r.category_ids || []).length;
+          const preview = (r.category_labels || []).slice(0, 2).join(", ");
+          tdScope.textContent = preview ? `${preview}${n > 2 ? ` (+${n - 2})` : ""}` : `${n} Category(ies)`;
+        } else {
+          const n = (r.product_ids || []).length;
+          const preview = (r.product_skus || []).slice(0, 3).join(", ");
+          tdScope.textContent = preview ? `${n} Prods (${preview}${n > 3 ? "…" : ""})` : `${n} Product(s)`;
+        }
+        tr.appendChild(tdScope);
+
+        const tdZones = document.createElement("td");
+        tdZones.innerHTML = (r.zones || []).map((z) => `<span class="tpl-badge">${zoneLabels[z] || esc(z)}</span>`).join(" ");
+        tr.appendChild(tdZones);
+
+        const tdSched = document.createElement("td");
+        tdSched.className = "muted-sm mono";
+        tdSched.style.fontSize = "11px";
+        tdSched.textContent = (r.start_date || r.end_date) ? `${r.start_date || "Now"} → ${r.end_date || "∞"}` : "Always";
+        tr.appendChild(tdSched);
+
+        const tdAct = document.createElement("td");
+        const bEdit = document.createElement("button");
+        bEdit.type = "button";
+        bEdit.className = "btn btn-sm btn-ghost";
+        bEdit.textContent = "Edit";
+        bEdit.addEventListener("click", () => {
+          saleMakerState.editingId = r.id;
+          $("saleFormHeading").textContent = `Edit Sale Rule: ${r.name}`;
+          $("btnSaleFormReset").classList.remove("hidden");
+          $("btnSaveSaleRule").textContent = "Update Sale Rule on odella.ge";
+          $("saleRuleName").value = r.name || "";
+          $("saleRulePercent").value = String(r.percent || "");
+          const zs = new Set(r.zones || []);
+          $("chkSaleZoneGe").checked = zs.has("georgia");
+          $("chkSaleZoneEu").checked = zs.has("eurozone");
+          $("chkSaleZoneGl").checked = zs.has("global");
+          $("chkSaleExcludeOnSale").checked = !!r.exclude_on_sale;
+          $("saleStartDate").value = r.start_date || "";
+          $("saleEndDate").value = r.end_date || "";
+          $("saleScopeAll").checked = r.scope === "all";
+          $("saleScopeCats").checked = r.scope === "categories";
+          $("saleScopeProds").checked = r.scope === "products";
+          saleMakerState.selectedCatIds = new Set((r.category_ids || []).map(Number));
+          if (r.scope === "products") {
+            saleMakerState.selectedProducts = (r.product_ids || []).map((id, i) => ({
+              id: Number(id),
+              sku: (r.product_skus && r.product_skus[i]) || "",
+              name: "",
+            }));
+          }
+          renderSaleCategoryCheckboxes();
+          updateSaleScopeVisibility();
+        });
+        const bDel = document.createElement("button");
+        bDel.type = "button";
+        bDel.className = "btn btn-sm btn-danger-soft";
+        bDel.textContent = "×";
+        bDel.title = "Delete sale rule";
+        bDel.style.marginLeft = "4px";
+        bDel.addEventListener("click", async () => {
+          if (!confirm(`Delete sale rule "${r.name}" from odella.ge?`)) return;
+          const res = await apiPost("/api/wp/sale-rules", { action: "delete", id: r.id });
+          if (!res.ok) {
+            toast(res.error || "Failed to delete sale rule.", true);
+            return;
+          }
+          saleMakerState.rules = res.rules || [];
+          renderSaleRulesTable();
+          toast(`Deleted "${r.name}" from odella.ge.`);
+        });
+        tdAct.appendChild(bEdit);
+        tdAct.appendChild(bDel);
+        tr.appendChild(tdAct);
+
+        body.appendChild(tr);
+      });
+    }
+
+    async function loadSaleRulesFromWp() {
+      $("saleRulesBody").innerHTML = `<tr><td colspan="7" class="muted-sm" style="text-align:center;padding:16px;">Loading sale rules from odella.ge...</td></tr>`;
+      const res = await apiPost("/api/wp/sale-rules", { _method: "GET" });
+      if (!res.ok) {
+        $("saleRulesBody").innerHTML = `<tr><td colspan="7" class="muted-sm" style="text-align:center;padding:16px;color:var(--danger);">${esc(res.error || "Failed to load sale rules.")}</td></tr>`;
+        return;
+      }
+      saleMakerState.rules = res.rules || [];
+      saleMakerState.categories = res.categories || [];
+      renderSaleCategoryCheckboxes();
+      renderSaleRulesTable();
+    }
+
+    async function openSalesMakerModal(defaultScope = "all") {
+      if (!ensureWpConfigured()) return;
+      saleMakerState.selectedProducts = collectSelectedProductsForSale();
+      const useScope = (defaultScope === "products" && saleMakerState.selectedProducts.length > 0) ? "products" : defaultScope;
+      resetSaleRuleForm(useScope);
+      $("salesMakerModal").classList.remove("hidden");
+      await loadSaleRulesFromWp();
+    }
+
+    $("btnSalesMaker")?.addEventListener("click", () => openSalesMakerModal("all"));
+    $("btnBulkSaleRule")?.addEventListener("click", () => openSalesMakerModal("products"));
+    $("btnRefreshSaleRules")?.addEventListener("click", loadSaleRulesFromWp);
+    $("btnSaleFormReset")?.addEventListener("click", () => resetSaleRuleForm("all"));
+    $("saleCatSearch")?.addEventListener("input", renderSaleCategoryCheckboxes);
+    ["saleScopeAll", "saleScopeCats", "saleScopeProds"].forEach((id) => {
+      $(id)?.addEventListener("change", updateSaleScopeVisibility);
+    });
+    $("btnSaveSaleRule")?.addEventListener("click", async () => {
+      const name = ($("saleRuleName").value || "").trim();
+      const pct = parseFloat($("saleRulePercent").value);
+      const zones = [];
+      if ($("chkSaleZoneGe").checked) zones.push("georgia");
+      if ($("chkSaleZoneEu").checked) zones.push("eurozone");
+      if ($("chkSaleZoneGl").checked) zones.push("global");
+      const scope = $("saleScopeCats").checked ? "categories" : $("saleScopeProds").checked ? "products" : "all";
+      if (!name) { toast("Please enter a sale name.", true); $("saleRuleName").focus(); return; }
+      if (isNaN(pct) || pct <= 0 || pct >= 100) { toast("Enter a discount percentage between 1 and 99.", true); $("saleRulePercent").focus(); return; }
+      if (!zones.length) { toast("Select at least one zone (Georgia, Eurozone, or Global).", true); return; }
+
+      const catIds = Array.from(saleMakerState.selectedCatIds);
+      const catLabels = (saleMakerState.categories || []).filter((c) => saleMakerState.selectedCatIds.has(Number(c.id))).map((c) => c.ka_path);
+      if (scope === "categories" && !catIds.length) { toast("Select at least one category.", true); return; }
+      if (scope === "products" && !saleMakerState.selectedProducts.length) { toast("Select at least one published product in the sheet first.", true); return; }
+
+      const btn = $("btnSaveSaleRule");
+      btn.disabled = true;
+      const res = await apiPost("/api/wp/sale-rules", {
+        action: "save",
+        rule: {
+          id: saleMakerState.editingId,
+          name,
+          percent: pct,
+          scope,
+          category_ids: catIds,
+          category_labels: catLabels,
+          product_ids: saleMakerState.selectedProducts.map((p) => p.id),
+          product_skus: saleMakerState.selectedProducts.map((p) => p.sku || ("#" + p.id)),
+          zones,
+          exclude_on_sale: $("chkSaleExcludeOnSale").checked,
+          start_date: $("saleStartDate").value || "",
+          end_date: $("saleEndDate").value || "",
+          enabled: true,
+        },
+      });
+      btn.disabled = false;
+      if (!res.ok) {
+        toast(res.error || "Failed to save sale rule.", true);
+        return;
+      }
+      saleMakerState.rules = res.rules || [];
+      renderSaleRulesTable();
+      resetSaleRuleForm("all");
+      toast(`Saved & activated "${name}" (-${pct}%) on odella.ge!`);
+    });
+
     $("btnBulkPrice").addEventListener("click", () => {
       const pct = parseFloat($("bulkPricePct").value);
       const regC = colIdx("Regular price (GEL)");
